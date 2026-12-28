@@ -1,0 +1,30 @@
+# Downloaded model weights and compiled Core ML models (never committed)
+models/
+*.mlmodelc/
+*.mlpackage/
+*.onnx
+*.bin
+*.aimodel
+
+# Benchmark fixtures and raw outputs (see benchmarks/inputs/README.md)
+benchmarks/inputs/*.bin
+benchmarks/raw/
+benchmarks/refs/
+*.raw
+
+# Build / runtime artifacts
+.build/
+build/
+DerivedData/
+*.o
+*.dylib
+*.dSYM/
+tools/kyu-bench
+__pycache__/
+*.pyc
+.venv/
+venv/
+.DS_Store
+*.swp
+
+tools/prewarm

@@ -1,0 +1,526 @@
+{
+  "host": {
+    "chip": "Apple M5 (MacBook Pro Mac17,2, 10 logical cores)",
+    "memory_gb": 16,
+    "os": "macOS 27.2.1 (26B131)",
+    "coremltools": "9.0",
+    "power": "AC (battery 100%, charging)",
+    "date": "2026-12-28",
+    "boot": "2026-12-28 23:32:26 MSK",
+    "benchmark_window": "2026-12-28 23:38:33 - 23:40:13 MSK",
+    "uptime_at_start": "~6 min after fresh reboot",
+    "load_average_at_start": [
+      4.42,
+      5.83,
+      3.65
+    ],
+    "load_average_at_end": [
+      4.74,
+      5.47,
+      3.74
+    ],
+    "thermal_warnings": "none recorded (pmset -g therm)",
+    "shared_host": "GUI apps running (WindowServer/DSH renderer/Clash); no other benchmark process; lockrun serialized",
+    "fastprediction_cache": "~/Library/Caches/bench moved away before session; cold loads measured fresh",
+    "fresh_boot": true
+  },
+  "method": {
+    "model_only": "Swift harness (same source as tools/kyu-bench.swift; the research build is named bench): Core ML MLModel.prediction, preallocated fp16 input; 6 warmup + 20 timed iterations; per-frame median; medians of 3 separate processes for every model/size",
+    "baseline": "computeUnits=cpuAndNeuralEngine, regular MLMultiArray I/O, no fastPrediction hints",
+    "optimized": "computeUnits=cpuAndNeuralEngine + MLOptimizationHints.specializationStrategy=.fastPrediction + IOSurface/CVPixelBuffer-backed input/output MLMultiArrays + outputBackings",
+    "cold_and_warm": "cold = first fastPrediction load in a fresh bench cache (cache moved away before the session); warm = subsequent loads in the same session; baseline load is from the first baseline process",
+    "inputs": {
+      "1920x1080": "benchmarks/inputs/frame_1080p_fp16.bin sha256 e48c9152cd68258d873cf797aeec19663933fb41c135cafef625aa0dee938efb",
+      "1280x720": "benchmarks/inputs/frame_720p_fp16.bin sha256 d00597ea42413261adb7348317f17da5a39f0ee891de9097cf5ad4e5b5fb9afa"
+    },
+    "note": "All numbers are model-only. Cold specialization is one-time per model path + executable + OS build + ANE target; warm loads are ~13-17 ms. Absolute timings vary with shared-host load/thermal state; baseline and optimized pairs were measured in the same session."
+  },
+  "models": {
+    "grainkyu_v1_mac": {
+      "file": "Grainkyu_v1_Mac.onnx",
+      "params": 108472,
+      "macs_per_px_540p": 108144,
+      "architecture": "pack Conv2x2 s2 3->12 -> stem Conv3x3 12->40 -> 3x[Conv3x3 40->40+ReLU, Conv3x3 40->40, add] -> head Conv3x3 40->48 -> DepthToSpace(4, CRD) -> 2x",
+      "blocks": 3,
+      "channels": 40,
+      "scale": 2,
+      "conv_ops": 16,
+      "parity": {
+        "grainkyu_v1_mac_1920x1080": {
+          "psnr_db": 71.7752,
+          "mae": 0.00018338157078912366,
+          "maxabs": 0.001953125,
+          "passed": true,
+          "output_shape": [
+            1,
+            3,
+            2160,
+            3840
+          ],
+          "fixture_sha256": "e48c9152cd68258d873cf797aeec19663933fb41c135cafef625aa0dee938efb",
+          "ort_s": 0.23,
+          "coreml_s": 0.06
+        },
+        "grainkyu_v1_mac_1280x720": {
+          "psnr_db": 71.8006,
+          "mae": 0.00018302976714309167,
+          "maxabs": 0.00146484375,
+          "passed": true,
+          "output_shape": [
+            1,
+            3,
+            1440,
+            2560
+          ],
+          "fixture_sha256": "d00597ea42413261adb7348317f17da5a39f0ee891de9097cf5ad4e5b5fb9afa",
+          "ort_s": 0.09,
+          "coreml_s": 0.02
+        }
+      },
+      "outputs_bit_exact_fast_vs_baseline": null,
+      "output_sha256_fastpred_equals_baseline": null,
+      "benchmark": {
+        "1920x1080": {
+          "baseline_ms": 10.952,
+          "baseline_runs_ms": [
+            10.949,
+            11.034,
+            10.952
+          ],
+          "baseline_fps": 91.31,
+          "fastpred_ms": 6.949,
+          "fastpred_runs_ms": [
+            6.897,
+            6.968,
+            6.949
+          ],
+          "fastpred_fps": 143.91,
+          "speedup": 1.576,
+          "cold_load_ms_fastpred": 15051.6,
+          "warm_load_ms": 14.09,
+          "baseline_load_ms": 184.3
+        },
+        "1280x720": {
+          "baseline_ms": 4.657,
+          "baseline_runs_ms": [
+            4.656,
+            4.657,
+            4.675
+          ],
+          "baseline_fps": 214.73,
+          "fastpred_ms": 3.443,
+          "fastpred_runs_ms": [
+            3.401,
+            3.443,
+            3.492
+          ],
+          "fastpred_fps": 290.44,
+          "speedup": 1.353,
+          "cold_load_ms_fastpred": 1154.0,
+          "warm_load_ms": 14.44,
+          "baseline_load_ms": 145.5
+        }
+      },
+      "ane_plan": {
+        "total_ops": 16,
+        "ane_preferred": 16,
+        "non_ane": 0
+      }
+    },
+    "grainkyu_restore_v1": {
+      "file": "Grainkyu_Restore_v1_1x.onnx",
+      "params": 10430,
+      "macs_per_px_540p": 10368,
+      "architecture": "SpaceToDepth(2) -> 3 conv 12->24->24->12 with ReLU -> DepthToSpace(2, CRD) -> Clip(0,1) -> 1x",
+      "blocks": 0,
+      "channels": 24,
+      "scale": 1,
+      "conv_ops": 8,
+      "parity": {
+        "grainkyu_restore_v1_1920x1080": {
+          "psnr_db": 74.9218,
+          "mae": 7.21133014938407e-05,
+          "maxabs": 0.00146484375,
+          "passed": true,
+          "output_shape": [
+            1,
+            3,
+            1080,
+            1920
+          ],
+          "fixture_sha256": "e48c9152cd68258d873cf797aeec19663933fb41c135cafef625aa0dee938efb",
+          "ort_s": 0.05,
+          "coreml_s": 0.01
+        },
+        "grainkyu_restore_v1_1280x720": {
+          "psnr_db": 74.8724,
+          "mae": 7.392311205708043e-05,
+          "maxabs": 0.00146484375,
+          "passed": true,
+          "output_shape": [
+            1,
+            3,
+            720,
+            1280
+          ],
+          "fixture_sha256": "d00597ea42413261adb7348317f17da5a39f0ee891de9097cf5ad4e5b5fb9afa",
+          "ort_s": 0.02,
+          "coreml_s": 0.0
+        }
+      },
+      "outputs_bit_exact_fast_vs_baseline": null,
+      "output_sha256_fastpred_equals_baseline": null,
+      "benchmark": {
+        "1920x1080": {
+          "baseline_ms": 1.803,
+          "baseline_runs_ms": [
+            1.803,
+            1.783,
+            1.805
+          ],
+          "baseline_fps": 554.63,
+          "fastpred_ms": 0.952,
+          "fastpred_runs_ms": [
+            0.964,
+            0.937,
+            0.952
+          ],
+          "fastpred_fps": 1050.42,
+          "speedup": 1.894,
+          "cold_load_ms_fastpred": 219.3,
+          "warm_load_ms": 13.16,
+          "baseline_load_ms": 60.4
+        },
+        "1280x720": {
+          "baseline_ms": 0.808,
+          "baseline_runs_ms": [
+            0.808,
+            0.839,
+            0.806
+          ],
+          "baseline_fps": 1237.62,
+          "fastpred_ms": 0.479,
+          "fastpred_runs_ms": [
+            0.479,
+            0.469,
+            0.516
+          ],
+          "fastpred_fps": 2087.68,
+          "speedup": 1.687,
+          "cold_load_ms_fastpred": 129.6,
+          "warm_load_ms": 13.54,
+          "baseline_load_ms": 72.2
+        }
+      },
+      "ane_plan": {
+        "total_ops": 8,
+        "ane_preferred": 8,
+        "non_ane": 0
+      }
+    },
+    "grainkyu_v2": {
+      "file": "Grainkyu_v2.onnx",
+      "params": 970672,
+      "macs_per_px_540p": 968448,
+      "architecture": "CRD unshuffle(2) -> head Conv3x3 12->64 -> 8x[SPAN block: c1/c2/c3 Conv3x3 + att Conv1x1 + tanh gating] -> concat 4x64 -> fuse Conv1x1 -> to_pixel Conv3x3 64->48 -> DepthToSpace(4, CRD) -> 2x",
+      "blocks": 8,
+      "channels": 64,
+      "scale": 2,
+      "conv_ops": 35,
+      "parity": {
+        "grainkyu_v2_1920x1080": {
+          "psnr_db": 71.0944,
+          "mae": 0.00020073493457075455,
+          "maxabs": 0.0029296875,
+          "passed": true,
+          "output_shape": [
+            1,
+            3,
+            2160,
+            3840
+          ],
+          "fixture_sha256": "e48c9152cd68258d873cf797aeec19663933fb41c135cafef625aa0dee938efb",
+          "ort_s": 1.58,
+          "coreml_s": 0.19
+        },
+        "grainkyu_v2_1280x720": {
+          "psnr_db": 71.1642,
+          "mae": 0.0001988091515873007,
+          "maxabs": 0.00341796875,
+          "passed": true,
+          "output_shape": [
+            1,
+            3,
+            1440,
+            2560
+          ],
+          "fixture_sha256": "d00597ea42413261adb7348317f17da5a39f0ee891de9097cf5ad4e5b5fb9afa",
+          "ort_s": 0.64,
+          "coreml_s": 0.06
+        },
+        "grainkyu_v2_1280x720_uniform": {
+          "psnr_db": 64.445,
+          "mae": 0.00045463396857182184,
+          "maxabs": 0.00445556640625,
+          "passed": true,
+          "seed": 1234
+        },
+        "grainkyu_v2_1280x720_smooth": {
+          "psnr_db": 64.7402,
+          "mae": 0.0004292882549904149,
+          "maxabs": 0.0048828125,
+          "passed": true,
+          "seed": 1234
+        }
+      },
+      "outputs_bit_exact_fast_vs_baseline": {
+        "1920x1080": true,
+        "1280x720": true
+      },
+      "output_sha256_fastpred_equals_baseline": {
+        "1920x1080": "ea39935aaa69216d97ad84417526af6272f69067bb9684bf1de3c3971882f178",
+        "1280x720": "c49fc9fcfbf7fa3b00fe9b13856ac85579d0b628733cc76e381fcf9965cff9c3"
+      },
+      "benchmark": {
+        "1920x1080": {
+          "baseline_ms": 82.112,
+          "baseline_runs_ms": [
+            82.221,
+            81.827,
+            82.112
+          ],
+          "baseline_fps": 12.18,
+          "fastpred_ms": 64.529,
+          "fastpred_runs_ms": [
+            64.526,
+            64.529,
+            64.703
+          ],
+          "fastpred_fps": 15.5,
+          "speedup": 1.272,
+          "cold_load_ms_fastpred": 11210.1,
+          "warm_load_ms": 16.9,
+          "baseline_load_ms": 460.0
+        },
+        "1280x720": {
+          "baseline_ms": 37.523,
+          "baseline_runs_ms": [
+            37.478,
+            37.523,
+            37.585
+          ],
+          "baseline_fps": 26.65,
+          "fastpred_ms": 27.779,
+          "fastpred_runs_ms": [
+            27.673,
+            27.779,
+            27.795
+          ],
+          "fastpred_fps": 36.0,
+          "speedup": 1.351,
+          "cold_load_ms_fastpred": 13909.6,
+          "warm_load_ms": 16.54,
+          "baseline_load_ms": 407.2
+        }
+      },
+      "output_sha256_baseline": {
+        "1920x1080": "ea39935aaa69216d97ad84417526af6272f69067bb9684bf1de3c3971882f178",
+        "1280x720": "c49fc9fcfbf7fa3b00fe9b13856ac85579d0b628733cc76e381fcf9965cff9c3"
+      },
+      "ane_plan": {
+        "total_ops": 78,
+        "ane_preferred": 78,
+        "non_ane": 0
+      }
+    },
+    "grainkyu_v2_soft": {
+      "file": "Grainkyu_v2_soft.onnx",
+      "params": 970672,
+      "macs_per_px_540p": 968448,
+      "architecture": "identical architecture to Grainkyu_v2 (same params/MACs/blocks; different training/weights)",
+      "blocks": 8,
+      "channels": 64,
+      "scale": 2,
+      "conv_ops": 35,
+      "parity": {
+        "grainkyu_v2_soft_1920x1080": {
+          "psnr_db": 71.0437,
+          "mae": 0.00020228594799292246,
+          "maxabs": 0.00341796875,
+          "passed": true,
+          "output_shape": [
+            1,
+            3,
+            2160,
+            3840
+          ],
+          "fixture_sha256": "e48c9152cd68258d873cf797aeec19663933fb41c135cafef625aa0dee938efb",
+          "ort_s": 1.36,
+          "coreml_s": 0.14
+        },
+        "grainkyu_v2_soft_1280x720": {
+          "psnr_db": 71.0403,
+          "mae": 0.00020185521581744844,
+          "maxabs": 0.0048828125,
+          "passed": true,
+          "output_shape": [
+            1,
+            3,
+            1440,
+            2560
+          ],
+          "fixture_sha256": "d00597ea42413261adb7348317f17da5a39f0ee891de9097cf5ad4e5b5fb9afa",
+          "ort_s": 0.6,
+          "coreml_s": 0.06
+        },
+        "grainkyu_v2_soft_1280x720_uniform": {
+          "psnr_db": 61.3448,
+          "mae": 0.0006556073341117655,
+          "maxabs": 0.006500244140625,
+          "passed": true,
+          "seed": 1234
+        },
+        "grainkyu_v2_soft_1280x720_smooth": {
+          "psnr_db": 63.2281,
+          "mae": 0.0005065993962839625,
+          "maxabs": 0.005859375,
+          "passed": true,
+          "seed": 1234
+        }
+      },
+      "outputs_bit_exact_fast_vs_baseline": null,
+      "output_sha256_fastpred_equals_baseline": null,
+      "benchmark": {
+        "note": "same architecture/params/MACs/ops as grainkyu_v2 (verified); speed results taken from grainkyu_v2 per project request; ane_plan and parity measured independently"
+      },
+      "ane_plan": {
+        "total_ops": 78,
+        "ane_preferred": 78,
+        "non_ane": 0
+      }
+    },
+    "grainkyu_v2_speed": {
+      "file": "Grainkyu_v2_speed.onnx",
+      "params": 358800,
+      "macs_per_px_540p": 357696,
+      "architecture": "CRD unshuffle(2) -> head Conv3x3 12->48 -> 5x[SPAN block c1/c2/c3 + att + tanh] -> concat 4x48 -> fuse Conv1x1 -> to_pixel Conv3x3 48->48 -> DepthToSpace(4, CRD) -> 2x",
+      "blocks": 5,
+      "channels": 48,
+      "scale": 2,
+      "conv_ops": 23,
+      "parity": {
+        "grainkyu_v2_speed_1920x1080": {
+          "psnr_db": 72.0584,
+          "mae": 0.0001736575723870048,
+          "maxabs": 0.002685546875,
+          "passed": true,
+          "output_shape": [
+            1,
+            3,
+            2160,
+            3840
+          ],
+          "fixture_sha256": "e48c9152cd68258d873cf797aeec19663933fb41c135cafef625aa0dee938efb",
+          "ort_s": 0.69,
+          "coreml_s": 0.06
+        },
+        "grainkyu_v2_speed_1280x720": {
+          "psnr_db": 72.0908,
+          "mae": 0.00017270304538046562,
+          "maxabs": 0.0029296875,
+          "passed": true,
+          "output_shape": [
+            1,
+            3,
+            1440,
+            2560
+          ],
+          "fixture_sha256": "d00597ea42413261adb7348317f17da5a39f0ee891de9097cf5ad4e5b5fb9afa",
+          "ort_s": 0.31,
+          "coreml_s": 0.03
+        },
+        "grainkyu_v2_speed_1280x720_uniform": {
+          "psnr_db": 63.5819,
+          "mae": 0.0004991046753302389,
+          "maxabs": 0.005859375,
+          "passed": true,
+          "seed": 1234
+        },
+        "grainkyu_v2_speed_1280x720_smooth": {
+          "psnr_db": 67.9894,
+          "mae": 0.00028721433601781935,
+          "maxabs": 0.0029296875,
+          "passed": true,
+          "seed": 1234
+        }
+      },
+      "outputs_bit_exact_fast_vs_baseline": {
+        "1920x1080": true,
+        "1280x720": true
+      },
+      "output_sha256_fastpred_equals_baseline": {
+        "1920x1080": "506b91b2d1cf06e4a9b4f0832aae7ea77b94933dade9939094504c0af336fc15",
+        "1280x720": "7d73866a9984eaf829548fc90bac26306068afc826501b39a776de6a59e8e8b3"
+      },
+      "benchmark": {
+        "1920x1080": {
+          "baseline_ms": 41.271,
+          "baseline_runs_ms": [
+            41.78,
+            41.271,
+            41.239
+          ],
+          "baseline_fps": 24.23,
+          "fastpred_ms": 27.768,
+          "fastpred_runs_ms": [
+            27.807,
+            27.767,
+            27.768
+          ],
+          "fastpred_fps": 36.01,
+          "speedup": 1.486,
+          "cold_load_ms_fastpred": 16365.0,
+          "warm_load_ms": 16.24,
+          "baseline_load_ms": 301.4
+        },
+        "1280x720": {
+          "baseline_ms": 17.986,
+          "baseline_runs_ms": [
+            17.774,
+            18.058,
+            17.986
+          ],
+          "baseline_fps": 55.6,
+          "fastpred_ms": 12.073,
+          "fastpred_runs_ms": [
+            12.073,
+            12.107,
+            12.069
+          ],
+          "fastpred_fps": 82.83,
+          "speedup": 1.49,
+          "cold_load_ms_fastpred": 3793.4,
+          "warm_load_ms": 15.51,
+          "baseline_load_ms": 316.3
+        }
+      },
+      "output_sha256_baseline": {
+        "1920x1080": "506b91b2d1cf06e4a9b4f0832aae7ea77b94933dade9939094504c0af336fc15",
+        "1280x720": "7d73866a9984eaf829548fc90bac26306068afc826501b39a776de6a59e8e8b3"
+      },
+      "ane_plan": {
+        "total_ops": 51,
+        "ane_preferred": 51,
+        "non_ane": 0
+      }
+    }
+  },
+  "parity": {
+    "all_passed": true,
+    "thresholds": {
+      "psnr_db": 60.0,
+      "mae": 0.001
+    }
+  },
+  "ane_plan": {}
+}
