@@ -6,8 +6,8 @@
  *                          (__fp16)((float)v * (1.0f/65535.0f)) (round-to-nearest-even).
  *   gk_fp16_to_rgb48_row : fp16 planes -> RGB48LE; clamp(v,0,1), then
  *                          (uint16_t)(v * 65535.0f + 0.5f) (truncation, values 0..65535).
- *   gk_rgb48_row_to_luma : luma byte = (uint8_t)((77*r + 150*g + 29*b + 32768) >> 16)
- *                          (faithfully keeps the original >>16 wrap at exactly v==65535).
+ *   gk_rgb48_row_to_luma : luma byte = min(255, (77*r + 150*g + 29*b + 32768) >> 16)
+ *                          (saturates the original wrap at the brightest input levels).
  *   gk_diff_metrics      : D = max over 8x8 tiles (partial edge tiles use real pixels) of
  *                          mean |luma_a - luma_b|; fade = max over 4x4 regions of
  *                          |mean (luma_a - luma_b)| — integer sums, identical to scalar.
@@ -20,6 +20,8 @@
 #define GK_SIMD_H
 
 #include <stdint.h>
+#include <stdbool.h>
+#include <math.h>
 #include <stddef.h>
 #include <string.h>
 
@@ -79,30 +81,23 @@ static inline void gk_fp16_to_rgb48_row(const uint16_t *src_r, const uint16_t *s
                                         const uint16_t *src_b, uint16_t *dst, int w)
 {
 #ifdef GK_SIMD
-    const float32x4_t zero = vdupq_n_f32(0.0f);
-    const float32x4_t one = vdupq_n_f32(1.0f);
     const float32x4_t scale = vdupq_n_f32(65535.0f);
-    const float32x4_t half = vdupq_n_f32(0.5f);
     int x = 0;
     for (; x + 8 <= w; x += 8) {
         float16x8_t hr = vreinterpretq_f16_u16(vld1q_u16(src_r + x));
         float16x8_t hg = vreinterpretq_f16_u16(vld1q_u16(src_g + x));
         float16x8_t hb = vreinterpretq_f16_u16(vld1q_u16(src_b + x));
-        float32x4_t r0 = vminq_f32(vmaxq_f32(vcvt_f32_f16(vget_low_f16(hr)), zero), one);
-        float32x4_t r1 = vminq_f32(vmaxq_f32(vcvt_f32_f16(vget_high_f16(hr)), zero), one);
-        float32x4_t g0 = vminq_f32(vmaxq_f32(vcvt_f32_f16(vget_low_f16(hg)), zero), one);
-        float32x4_t g1 = vminq_f32(vmaxq_f32(vcvt_f32_f16(vget_high_f16(hg)), zero), one);
-        float32x4_t b0 = vminq_f32(vmaxq_f32(vcvt_f32_f16(vget_low_f16(hb)), zero), one);
-        float32x4_t b1 = vminq_f32(vmaxq_f32(vcvt_f32_f16(vget_high_f16(hb)), zero), one);
-        uint32x4_t ru0 = vcvtq_u32_f32(vaddq_f32(vmulq_f32(r0, scale), half));
-        uint32x4_t ru1 = vcvtq_u32_f32(vaddq_f32(vmulq_f32(r1, scale), half));
-        uint32x4_t gu0 = vcvtq_u32_f32(vaddq_f32(vmulq_f32(g0, scale), half));
-        uint32x4_t gu1 = vcvtq_u32_f32(vaddq_f32(vmulq_f32(g1, scale), half));
-        uint32x4_t bu0 = vcvtq_u32_f32(vaddq_f32(vmulq_f32(b0, scale), half));
-        uint32x4_t bu1 = vcvtq_u32_f32(vaddq_f32(vmulq_f32(b1, scale), half));
-        uint16x8_t R = vcombine_u16(vmovn_u32(ru0), vmovn_u32(ru1));
-        uint16x8_t G = vcombine_u16(vmovn_u32(gu0), vmovn_u32(gu1));
-        uint16x8_t B = vcombine_u16(vmovn_u32(bu0), vmovn_u32(bu1));
+        // Finite model outputs, normal FPCR. First round the scaled
+        // float to uint32 (FCVTNU), then saturate to uint16 (UQXTN).
+        uint32x4_t r0 = vcvtnq_u32_f32(vmulq_f32(vcvt_f32_f16(vget_low_f16(hr)), scale));
+        uint32x4_t r1 = vcvtnq_u32_f32(vmulq_f32(vcvt_f32_f16(vget_high_f16(hr)), scale));
+        uint16x8_t R = vqmovn_high_u32(vqmovn_u32(r0), r1);
+        uint32x4_t g0 = vcvtnq_u32_f32(vmulq_f32(vcvt_f32_f16(vget_low_f16(hg)), scale));
+        uint32x4_t g1 = vcvtnq_u32_f32(vmulq_f32(vcvt_f32_f16(vget_high_f16(hg)), scale));
+        uint16x8_t G = vqmovn_high_u32(vqmovn_u32(g0), g1);
+        uint32x4_t b0 = vcvtnq_u32_f32(vmulq_f32(vcvt_f32_f16(vget_low_f16(hb)), scale));
+        uint32x4_t b1 = vcvtnq_u32_f32(vmulq_f32(vcvt_f32_f16(vget_high_f16(hb)), scale));
+        uint16x8_t B = vqmovn_high_u32(vqmovn_u32(b0), b1);
         uint16x8x3_t o;
         o.val[0] = R; o.val[1] = G; o.val[2] = B;
         vst3q_u16(dst + 3 * x, o);
@@ -133,7 +128,7 @@ static inline void gk_fp16_to_rgb48_row(const uint16_t *src_r, const uint16_t *s
 #endif
 }
 
-// RGB48LE row -> 8-bit luma row (w bytes): (uint8_t)((77*r + 150*g + 29*b + 32768) >> 16).
+// RGB48LE row to 8-bit luma row. Saturate 256 to 255 before narrowing.
 static inline void gk_rgb48_row_to_luma(const uint16_t *src, uint8_t *dst, int w)
 {
 #ifdef GK_SIMD
@@ -150,23 +145,26 @@ static inline void gk_rgb48_row_to_luma(const uint16_t *src, uint8_t *dst, int w
                             vmovl_high_u16(px.val[1]), 150),
                             vmovl_high_u16(px.val[2]), 29);
         uint16x8_t n16 = vcombine_u16(vshrn_n_u32(alo, 16), vshrn_n_u32(ahi, 16));
-        vst1_u8(dst + x, vmovn_u16(n16));
+        vst1_u8(dst + x, vqmovn_u16(n16));
     }
     for (; x < w; x++) {
         unsigned r = src[3 * x + 0], g = src[3 * x + 1], b = src[3 * x + 2];
-        dst[x] = (uint8_t)((77u * r + 150u * g + 29u * b + 32768u) >> 16);
+        unsigned level = (77u * r + 150u * g + 29u * b + 32768u) >> 16;
+        dst[x] = (uint8_t)(level > 255u ? 255u : level);
     }
 #else
     for (int x = 0; x < w; x++) {
         unsigned r = src[3 * x + 0], g = src[3 * x + 1], b = src[3 * x + 2];
-        dst[x] = (uint8_t)((77u * r + 150u * g + 29u * b + 32768u) >> 16);
+        unsigned level = (77u * r + 150u * g + 29u * b + 32768u) >> 16;
+        dst[x] = (uint8_t)(level > 255u ? 255u : level);
     }
 #endif
 }
 
 // D (8x8-tile max mean abs diff) and fade (4x4-region max abs signed mean diff) on luma.
-static inline void gk_diff_metrics(const uint8_t *a, const uint8_t *b, int w, int h,
-                                   double *out_D, double *out_fade)
+// Returns an exact maximum unless we only need to prove a threshold violation.
+static inline double gk_tile_diff(const uint8_t *a, const uint8_t *b, int w, int h,
+                                  double stop_above)
 {
     double dmax = 0.0;
     for (int ty = 0; ty < h; ty += 8) {
@@ -202,10 +200,17 @@ static inline void gk_diff_metrics(const uint8_t *a, const uint8_t *b, int w, in
             }
 #endif
             double mean = (double)sum / (double)(th * tw);
+            if (mean > stop_above)
+                return mean;
             if (mean > dmax)
                 dmax = mean;
         }
     }
+    return dmax;
+}
+
+static inline double gk_fade_only(const uint8_t *a, const uint8_t *b, int w, int h)
+{
     double fmax = 0.0;
     for (int ry = 0; ry < 4; ry++) {
         int y0 = (int)((int64_t)h * ry / 4), y1 = (int)((int64_t)h * (ry + 1) / 4);
@@ -252,8 +257,59 @@ static inline void gk_diff_metrics(const uint8_t *a, const uint8_t *b, int w, in
                 fmax = mean;
         }
     }
-    *out_D = dmax;
-    *out_fade = fmax;
+    return fmax;
+}
+
+// Kept as a full metric for diagnostic and existing callers.
+static inline void gk_diff_metrics(const uint8_t *a, const uint8_t *b, int w, int h,
+                                   double *out_D, double *out_fade)
+{
+    *out_D = gk_tile_diff(a, b, w, h, INFINITY);
+    *out_fade = gk_fade_only(a, b, w, h);
+}
+
+// Only called after the original look-ahead, anchor and run guards.
+// In non-verbose mode a rejected pair may report partial metrics. Decisions
+// and verbose metrics are identical to the full rule on valid inputs.
+static inline bool gk_can_reuse_luma(const uint8_t *a, const uint8_t *n,
+                                    const uint8_t *p1, const uint8_t *p2,
+                                    int w, int h, double limit, double fade_limit,
+                                    bool verbose, double *dan, double *fan, const char **why)
+{
+    *why = "diff";
+    *dan = *fan = 0.0;
+    if (!p1 || !p2)
+        return false;
+    if (memcmp(a, n, (size_t)w * h) == 0) {
+        // For each future X, D(A,X) == D(N,X), so neither rejection can fire.
+        if (!(0.0 <= limit && 0.0 <= fade_limit))
+            return false;
+        *why = "v2";
+        return true;
+    }
+    *dan = gk_tile_diff(a, n, w, h, verbose ? INFINITY : limit);
+    if (!verbose && *dan > limit)
+        return false;
+    *fan = gk_fade_only(a, n, w, h);
+    if (!(*dan <= limit && *fan <= fade_limit))
+        return false;
+    for (int k = 0; k < 2; k++) {
+        const uint8_t *x = k ? p2 : p1;
+        double ax = gk_tile_diff(a, x, w, h, INFINITY);
+        if (ax <= limit && ax <= 1.5 * fmax(*dan, 0.5))
+            continue;
+        double nx = gk_tile_diff(n, x, w, h, INFINITY);
+        if (ax > limit && nx <= limit) {
+            *why = "change-starts";
+            return false;
+        }
+        if (ax > 1.5 * fmax(fmax(*dan, nx), 0.5)) {
+            *why = "drift";
+            return false;
+        }
+    }
+    *why = "v2";
+    return true;
 }
 
 #endif /* GK_SIMD_H */

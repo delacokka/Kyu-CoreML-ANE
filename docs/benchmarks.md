@@ -6,16 +6,14 @@
 ## Environment and protocol
 
 - Host: Apple M5 (MacBook Pro `Mac17,2`, 10 logical cores, 16 GB), macOS 27.2.1 (26B131), AC power,
-  coremltools 9.0, Xcode `coremlcompiler`. Fresh reboot at 23:32:26 MSK; benchmark window
-  23:38:33–23:40:13 MSK (~6 min uptime). Load average 4.42/5.83/3.65 at start and 4.74/5.47/3.74 at
-  end (shared host: WindowServer, DSH renderer, Clash); no other benchmark process; no thermal
-  warnings (`pmset -g therm`).
+  coremltools 9.0, Xcode `coremlcompiler`; shared host (WindowServer, DSH renderer, Clash), no
+  other benchmark process, no thermal warnings (`pmset -g therm`).
 - Harness: `tools/kyu-bench.swift` (raw `MLModel.prediction`, preallocated fp16 I/O, 6 warmup +
   20 timed iterations). Values are per-frame medians; **every** model/size is the median of 3
   separate processes. Run-to-run noise is roughly ±5–10%.
-- Cold/warm: the `bench` fastPrediction cache was moved away before the session, so the first
-  optimized run per model/size is a true cold specialization; the next three runs are warm. Baseline
-  load is from the first baseline process.
+- Load times: the first optimized run per model/size may be cold or warm depending on the existing
+  fastPrediction cache (recorded in `benchmarks/results.json`); warm load is the median of the next
+  two runs. Baseline load is from the first baseline process.
 - Inputs: raw fp16 NCHW frames (`benchmarks/inputs/`; SHA in `benchmarks/inputs/README.md`).
   Inference latency is content-independent; synthetic fixtures give the same timings.
 - **Baseline:** `computeUnits = .cpuAndNeuralEngine`, regular `MLMultiArray` I/O, no optimization hints.
@@ -41,33 +39,24 @@ same params/MACs/op count as v2; its speed is taken from v2 by design.
 
 ## Model latency (warm cache)
 
-| model | size | baseline | optimized (fastPrediction + IOSurface) | speedup | optimized FPS | cold load (one-time) | warm load |
+| model | size | baseline | optimized (fastPrediction + IOSurface) | speedup | optimized FPS | first load | warm load |
 |---|---|---:|---:|---:|---:|---:|---:|
-| `grainkyu_v1_mac` | 1080p→4K | 10.952 ms | **6.949 ms** | 1.576× | 143.9 | 15.05 s | 14.1 ms |
-| | 720p→1440p | 4.657 ms | **3.443 ms** | 1.353× | 290.4 | 1.15 s | 14.4 ms |
-| `grainkyu_restore_v1` | 1080p→1080p | 1.803 ms | **0.952 ms** | 1.894× | 1050.4 | 0.219 s | 13.2 ms |
-| | 720p→720p | 0.808 ms | **0.479 ms** | 1.687× | 2087.7 | 0.130 s | 13.5 ms |
-| `grainkyu_v2` | 1080p→4K | 82.112 ms | **64.529 ms** | 1.272× | 15.5 | 11.21 s | 16.9 ms |
-| | 720p→1440p | 37.523 ms | **27.779 ms** | 1.351× | 36.0 | 13.91 s | 16.5 ms |
+| `grainkyu_v1_mac` | 1080p→4K | 10.699 ms | **6.886 ms** | 1.554× | 145.2 | 0.014 s | 13.5 ms |
+| | 720p→1440p | 4.634 ms | **3.418 ms** | 1.356× | 292.6 | 1.117 s | 13.5 ms |
+| `grainkyu_restore_v1` | 1080p→1080p | 1.709 ms | **0.953 ms** | 1.794× | 1049.6 | 0.209 s | 12.3 ms |
+| | 720p→720p | 0.801 ms | **0.499 ms** | 1.605× | 2004.1 | 0.116 s | 12.6 ms |
+| `grainkyu_v2` | 1080p→4K | 82.027 ms | **64.539 ms** | 1.271× | 15.5 | 11.02 s | 16.2 ms |
+| | 720p→1440p | 36.558 ms | **27.595 ms** | 1.325× | 36.2 | 13.98 s | 17.1 ms |
 | `grainkyu_v2_soft` | 1080p→4K | — | **= v2** | — | — | — | — |
 | | 720p→1440p | — | **= v2** | — | — | — | — |
-| `grainkyu_v2_speed` | 1080p→4K | 41.271 ms | **27.768 ms** | 1.486× | 36.0 | 16.37 s | 16.2 ms |
-| | 720p→1440p | 17.986 ms | **12.073 ms** | 1.490× | 82.8 | 3.79 s | 15.5 ms |
+| `grainkyu_v2_speed` | 1080p→4K | 41.558 ms | **27.760 ms** | 1.497× | 36.0 | 16.54 s | 15.8 ms |
+| | 720p→1440p | 17.909 ms | **12.155 ms** | 1.473× | 82.3 | 0.017 s | 15.6 ms |
 
 Notes:
-- Cold load is the first `fastPrediction` load after the bench cache was removed (fresh
-  specialization); warm load is the median of the next three loads of the same model/path/executable.
-  Cold specialization is one-time (cache in `~/Library/Caches/bench/…` for the `bench` executable;
-  `kyu-bench` uses its own cache); see `cache-and-warmup.md`.
-- Fresh boot lowers baselines more than optimized timings: the earlier long-uptime session measured
-  v2 90.55 ms and v2_speed 44.35 ms baseline vs 65.46/28.36 ms optimized (1.38–1.56×); on this fresh
-  boot baselines are 82.11/41.27 ms and optimized 64.53/27.77 ms (1.27–1.49×). Compare
-  baseline/optimized pairs within one session; do not mix absolute numbers across sessions.
-- `v2_speed` optimized at 1080p (27.77 ms) is below the 41.67 ms budget of 24 fps **model-only**; its
-  baseline (41.27 ms) is borderline. A full player adds RGB conversion/readback (~3 ms), decode and
-  VO, so optimized headroom matters. `v2` at 1080p (64.53 ms) is ~1.55× over budget; at 720p both fit
-  (`v2` 27.78 ms, `v2_speed` 12.07 ms). Detail/quality-oriented v2 is not intended as a 24 fps 1080p
-  model on M5; v1_mac is the 1080p real-time model.
+- Baseline = regular MLMultiArray I/O without hints; optimized = fastPrediction + IOSurface/CVPixelBuffer-backed I/O + outputBackings. 6 warmup + 20 timed iterations; medians of 3 separate processes measured in the same session; baseline/optimized pairs were measured together.
+- Model-only: preallocated fp16 tensors, no decode, RGB conversion, filter or display. Absolute values vary with shared-host load/thermal state; compare pairs within one session.
+- Load times: the first optimized load per model/size may be cold or warm depending on the existing fastPrediction cache (recorded in `benchmarks/results.json`); warm load is the median of the next two loads, first load is the first optimized process.
+- `v2_speed` optimized at 1080p (27.76 ms) is below the 41.67 ms budget of 24 fps **model-only**; its baseline (41.56 ms) is borderline. A full player adds decode, RGB conversion/readback and VO. `v2` at 1080p (64.54 ms) is over budget; at 720p both fit (`v2` 27.60 ms, `v2_speed` 12.16 ms). `v1_mac` is the 1080p real-time model; V2 is not wired into the filter.
 
 ## ANE placement (MLComputePlan, `cpuAndNeuralEngine`)
 
@@ -126,16 +115,14 @@ python tools/lockrun.py tools/kyu-bench models/coreml/grainkyu_v2_speed_1920x108
 ## Окружение и протокол
 
 - Хост: Apple M5 (MacBook Pro `Mac17,2`, 10 логических ядер, 16 ГБ), macOS 27.2.1 (26B131), питание
-  от сети, coremltools 9.0, Xcode `coremlcompiler`. Свежая перезагрузка в 23:32:26 MSK; окно
-  замеров 23:38:33–23:40:13 MSK (~6 минут uptime). Load average 4.42/5.83/3.65 на старте и
-  4.74/5.47/3.74 в конце (общий хост: WindowServer, DSH renderer, Clash); других процессов
-  бенчмарка нет; тепловых предупреждений нет (`pmset -g therm`).
+  от сети, coremltools 9.0, Xcode `coremlcompiler`; общий хост (WindowServer, DSH renderer,
+  Clash), других процессов бенчмарка нет, тепловых предупреждений нет (`pmset -g therm`).
 - Стенд: `tools/kyu-bench.swift` (сырой `MLModel.prediction`, заранее выделенные fp16 I/O, 6
   прогревочных + 20 замеряемых итераций). Значения — медианы на кадр; **каждая** модель/размер —
   медиана 3 отдельных процессов. Шум между запусками примерно ±5–10%.
-- Cold/warm: кэш fastPrediction для `bench` был убран перед сессией, поэтому первый оптимизированный
-  запуск для каждой модели/размера — настоящая холодная специализация; следующие три запуска —
-  тёплые. Загрузка baseline взята из первого baseline-процесса.
+- Время загрузки: первая optimized-загрузка модели/размера может быть холодной или тёплой в
+  зависимости от кэша fastPrediction (см. `benchmarks/results.json`); warm load — медиана следующих
+  двух запусков. Загрузка baseline — из первого baseline-процесса.
 - Входы: сырые fp16 NCHW-кадры (`benchmarks/inputs/`; SHA в `benchmarks/inputs/README.md`).
   Латентность инференса не зависит от контента; синтетические фикстуры дают те же тайминги.
 - **Baseline:** `computeUnits = .cpuAndNeuralEngine`, обычные `MLMultiArray` I/O, без подсказок
@@ -162,35 +149,24 @@ python tools/lockrun.py tools/kyu-bench models/coreml/grainkyu_v2_speed_1920x108
 
 ## Латентность моделей (тёплый кэш)
 
-| модель | размер | baseline | optimized (fastPrediction + IOSurface) | ускорение | optimized FPS | cold load (однократно) | warm load |
+| модель | размер | baseline | optimized (fastPrediction + IOSurface) | ускорение | optimized FPS | first load | warm load |
 |---|---|---:|---:|---:|---:|---:|---:|
-| `grainkyu_v1_mac` | 1080p→4K | 10.952 ms | **6.949 ms** | 1.576× | 143.9 | 15.05 s | 14.1 ms |
-| | 720p→1440p | 4.657 ms | **3.443 ms** | 1.353× | 290.4 | 1.15 s | 14.4 ms |
-| `grainkyu_restore_v1` | 1080p→1080p | 1.803 ms | **0.952 ms** | 1.894× | 1050.4 | 0.219 s | 13.2 ms |
-| | 720p→720p | 0.808 ms | **0.479 ms** | 1.687× | 2087.7 | 0.130 s | 13.5 ms |
-| `grainkyu_v2` | 1080p→4K | 82.112 ms | **64.529 ms** | 1.272× | 15.5 | 11.21 s | 16.9 ms |
-| | 720p→1440p | 37.523 ms | **27.779 ms** | 1.351× | 36.0 | 13.91 s | 16.5 ms |
+| `grainkyu_v1_mac` | 1080p→4K | 10.699 ms | **6.886 ms** | 1.554× | 145.2 | 0.014 s | 13.5 ms |
+| | 720p→1440p | 4.634 ms | **3.418 ms** | 1.356× | 292.6 | 1.117 s | 13.5 ms |
+| `grainkyu_restore_v1` | 1080p→1080p | 1.709 ms | **0.953 ms** | 1.794× | 1049.6 | 0.209 s | 12.3 ms |
+| | 720p→720p | 0.801 ms | **0.499 ms** | 1.605× | 2004.1 | 0.116 s | 12.6 ms |
+| `grainkyu_v2` | 1080p→4K | 82.027 ms | **64.539 ms** | 1.271× | 15.5 | 11.02 s | 16.2 ms |
+| | 720p→1440p | 36.558 ms | **27.595 ms** | 1.325× | 36.2 | 13.98 s | 17.1 ms |
 | `grainkyu_v2_soft` | 1080p→4K | — | **= v2** | — | — | — | — |
 | | 720p→1440p | — | **= v2** | — | — | — | — |
-| `grainkyu_v2_speed` | 1080p→4K | 41.271 ms | **27.768 ms** | 1.486× | 36.0 | 16.37 s | 16.2 ms |
-| | 720p→1440p | 17.986 ms | **12.073 ms** | 1.490× | 82.8 | 3.79 s | 15.5 ms |
+| `grainkyu_v2_speed` | 1080p→4K | 41.558 ms | **27.760 ms** | 1.497× | 36.0 | 16.54 s | 15.8 ms |
+| | 720p→1440p | 17.909 ms | **12.155 ms** | 1.473× | 82.3 | 0.017 s | 15.6 ms |
 
 Примечания:
-- Cold load — первая загрузка `fastPrediction` после удаления кэша `bench` (свежая специализация);
-  warm load — медиана следующих трёх загрузок той же модели/пути/исполняемого файла. Холодная
-  специализация одноразовая (кэш в `~/Library/Caches/bench/…` для исполняемого файла `bench`;
-  у `kyu-bench` свой кэш); см. `cache-and-warmup.md`.
-- Свежая перезагрузка снижает baseline сильнее, чем optimized: в предыдущей сессии после долгого
-  uptime было v2 90.55 мс и v2_speed 44.35 мс baseline против 65.46/28.36 мс optimized
-  (1.38–1.56×); после свежей перезагрузки — 82.11/41.27 мс baseline и 64.53/27.77 мс optimized
-  (1.27–1.49×). Сравнивайте пары baseline/optimized внутри одной сессии; не смешивайте абсолютные
-  числа из разных сессий.
-- Оптимизированный `v2_speed` при 1080p (27.77 мс) укладывается в бюджет 41.67 мс для 24 fps
-  **только на модель**; его baseline (41.27 мс) — на грани. Полный плеер добавляет
-  RGB-конвертацию/чтение обратно (~3 мс), декодирование и VO, поэтому запас optimized важен. `v2`
-  при 1080p (64.53 мс) превышает бюджет примерно в 1.55×; на 720p укладываются обе модели (`v2`
-  27.78 мс, `v2_speed` 12.07 мс). Ориентированный на детализацию/качество v2 не рассчитан на
-  24 fps при 1080p на M5; v1_mac — это 1080p real-time модель.
+- Baseline — обычные `MLMultiArray` без подсказок; optimized — `fastPrediction` + IOSurface/CVPixelBuffer-backed I/O + `outputBackings`. 6 прогревочных + 20 замеряемых итераций; медианы 3 отдельных процессов в одной сессии; пары baseline/optimized измерялись вместе.
+- Model-only: заранее выделенные fp16-тензоры, без декодирования, RGB-конвертации, фильтра и вывода. Абсолютные числа плавают от нагрузки/тепла; сравнивайте пары внутри одной сессии.
+- Время загрузки: первая optimized-загрузка модели/размера может быть холодной или тёплой в зависимости от кэша `fastPrediction` (см. `benchmarks/results.json`); warm load — медиана следующих двух загрузок, first load — первый optimized-процесс.
+- Оптимизированный `v2_speed` при 1080p (27.76 мс) укладывается в бюджет 41.67 мс для 24 fps **только на модель**; его baseline (41.56 мс) — на грани. Полный плеер добавляет декодирование, RGB-конвертацию/readback и VO. `v2` при 1080p (64.54 мс) не укладывается; на 720p обе (`v2` 27.60 мс, `v2_speed` 12.16 мс). `v1_mac` — 1080p real-time модель; V2 в фильтр не подключена.
 
 ## Размещение на ANE (MLComputePlan, `cpuAndNeuralEngine`)
 

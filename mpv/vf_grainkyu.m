@@ -898,38 +898,12 @@ static void gk_emit(struct mp_filter *f)
                 reuse = true;
                 why = "same-buffer";
             } else if (has_l1 && has_l2 && e->luma && p->anchor_luma) {
-                { int64_t td = mp_time_ns();
-                  gk_diff_metrics(p->anchor_luma, e->luma, in->w, in->h, &d_an, &f_an);
-                  p->t_diff_ns += (double)(mp_time_ns() - td); }
-                if (d_an <= p->opts->reuse_threshold && f_an <= p->opts->reuse_fade) {
-                    bool ok = true;
-                    why = "v2";
-                    for (int k = 1; k <= 2 && ok; k++) {
-                        struct gk_queue_entry *x = &p->q[k];
-                        double d_ax, f_ax, d_nx, f_nx;
-                        { int64_t td = mp_time_ns();
-                          gk_diff_metrics(p->anchor_luma, x->luma, in->w, in->h, &d_ax, &f_ax);
-                          p->t_diff_ns += (double)(mp_time_ns() - td); }
-                        { int64_t td = mp_time_ns();
-                          gk_diff_metrics(e->luma, x->luma, in->w, in->h, &d_nx, &f_nx);
-                          p->t_diff_ns += (double)(mp_time_ns() - td); }
-                        if (d_ax > p->opts->reuse_threshold &&
-                            d_nx <= p->opts->reuse_threshold) {
-                            ok = false;
-                            why = "change-starts";
-                            break;
-                        }
-                        double thr = 1.5 * fmax(fmax(d_an, d_nx), 0.5);
-                        if (d_ax > thr) {
-                            ok = false;
-                            why = "drift";
-                            break;
-                        }
-                    }
-                    reuse = ok;
-                } else {
-                    why = "diff";
-                }
+                int64_t td = mp_time_ns();
+                reuse = gk_can_reuse_luma(p->anchor_luma, e->luma,
+                                          p->q[1].luma, p->q[2].luma, in->w, in->h,
+                                          p->opts->reuse_threshold, p->opts->reuse_fade,
+                                          p->opts->verbose, &d_an, &f_an, &why);
+                p->t_diff_ns += (double)(mp_time_ns() - td);
             } else {
                 why = (has_l1 && has_l2) ? "no-anchor" : "eof-lookahead";
             }
@@ -942,6 +916,9 @@ static void gk_emit(struct mp_filter *f)
             if (out) {
                 out->pts = in->pts;
                 out->pkt_duration = in->pkt_duration;
+                out->fields = in->fields;
+                out->pict_type = in->pict_type;
+                out->nominal_fps = in->nominal_fps;
                 p->reuse_run++;
                 p->reused++;
                 if (p->opts->verbose)
@@ -960,11 +937,13 @@ static void gk_emit(struct mp_filter *f)
         if (out) {
             p->inf_ms_sum += dt;
             p->inf_count++;
-            mp_image_setrefp(&p->anchor_in, in);
-            TA_FREEP(&p->anchor_luma);
-            p->anchor_luma = e->luma;
-            e->luma = NULL;
-            mp_image_setrefp(&p->anchor_out, out);
+            if (p->opts->reuse) {
+                mp_image_setrefp(&p->anchor_in, in);
+                TA_FREEP(&p->anchor_luma);
+                p->anchor_luma = e->luma;
+                e->luma = NULL;
+                mp_image_setrefp(&p->anchor_out, out);
+            }
             p->reuse_run = 0;
             p->upscaled++;
             if (p->opts->verbose)

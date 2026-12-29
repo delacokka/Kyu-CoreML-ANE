@@ -78,6 +78,27 @@ Real 24 fps: no throughput benefit; async CPU +7.6–11.1%, RSS +73–122 MB; ex
 measured (`powermetrics` requires root). CPU time, instructions, cycles, ANE component and RSS
 proxies show no energy advantage for async at 24 fps. Serial is preferred there.
 
+## Filter reuse experiments
+
+- **Exact byte-identical reuse (V2 Speed)** — only 14/1920 (0.73%) on frag6, 15/515 (2.91%) on
+  Bleach, 0/480 on F4; no time/energy win confirmed. Deferred for ordinary video.
+- **Rule V2** — approximate: changed RGB in 259/261 and 263/265 repeats (frag6/Bleach), and left
+  stale `pict_type` before the metadata fix. Not bit-exact.
+- **RGB guard G8/G16** — G8 left 3 frames/5 pixels ≥32 on Bleach (G16: 10/21); neither passed a
+  zero-≥32 bound; G8 cost +17.4% time on Bleach vs R. Not default.
+- **Partial 1280×720 upscale** — bit-exact in parity, but only 72/1920 and 47/515 changed frames
+  fit one window; best common 1728×672 saves just 4.18% area. Deferred.
+- **Aroha-inspired B (buffer pointers)** — 0 hits on software decode (0/1920, 0/480); ~0.002 ms/frame.
+- **Aroha-inspired Y (YUV thresholds)** — faster than R/G8 but worse than G8 (frag6: 4 frames/34
+  pixels ≥32 vs 0; `mae_all` 0.00956 vs 0.00709); invalid on Bleach due to PTS gaps (errors=1).
+- **`both/packed` in the real filter** — model-only −4.09%, but `pred` +0.43% and `total` +0.10%
+  in the filter; no energy confirmation.
+- **`restore/center`, `restore/skip`, `both/skip`, `split`** — not bit-exact on ANE or slower.
+- **V2 Speed at 24 fps** — fits the budget (31.3 ms, p99 31.6 ms, no over-budget frames) but costs
+  +7.11 W chip / +294 mJ/frame vs V1 Fast; not wired into the filter.
+
+Full numbers: [`filter-findings.md`](filter-findings.md).
+
 ---
 
 <a id="russian"></a>
@@ -160,3 +181,25 @@ Helper `prewarm_app` с bundle id приложения не прогревает
 точные ватты измерить не удалось (`powermetrics` требует root). Прокси (CPU-время, инструкции,
 циклы, компонент ANE, RSS) не показывают энергетического преимущества async на 24 fps. Там
 предпочтителен serial.
+
+## Эксперименты reuse и фильтра
+
+- **Точный побитовый reuse (V2 Speed)** — только 14/1920 (0.73%) frag6, 15/515 (2.91%) Bleach,
+  0/480 F4; выигрыш по времени/энергии не подтверждён. Для обычного видео отложен.
+- **Rule V2** — приближённый: менял RGB в 259/261 и 263/265 повторах (frag6/Bleach), а до metadata fix
+  оставлял старый `pict_type`. Не побитово точный.
+- **RGB-guard G8/G16** — у G8 оставались 3 кадра/5 пикселей ≥32 на Bleach (у G16 — 10/21); нулевая
+  граница ≥32 не пройдена; G8 стоил +17.4% времени на Bleach относительно R. Не по умолчанию.
+- **Частичный апскейл 1280×720** — побитово точен в parity, но в окно помещаются лишь 72/1920 и
+  47/515 изменившихся кадров; лучшее общее окно 1728×672 экономит 4.18% площади. Отложено.
+- **B по мотивам Aroha (указатели буферов)** — 0 попаданий при программном декодировании
+  (0/1920, 0/480); ~0.002 мс/кадр.
+- **Y по мотивам Aroha (YUV-пороги)** — быстрее R/G8, но хуже G8 (frag6: 4 кадра/34 пикселя ≥32
+  против 0; `mae_all` 0.00956 против 0.00709); на Bleach не зачтён из-за PTS-разрывов (errors=1).
+- **`both/packed` в реальном фильтре** — модельный −4.09%, но `pred` +0.43%, `total` +0.10%;
+  энергия не подтверждена.
+- **`restore/center`, `restore/skip`, `both/skip`, `split`** — не побитово точны на ANE или медленнее.
+- **V2 Speed на 24 fps** — в бюджет укладывается (31.3 мс, p99 31.6 мс, без over-budget), но дороже
+  V1 Fast на +7.11 Вт chip / +294 мДж/кадр; в фильтр не включён.
+
+Полные числа: [`filter-findings.md`](filter-findings.md).

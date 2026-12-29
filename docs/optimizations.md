@@ -29,7 +29,7 @@ if #available(macOS 15.0, *) {
 
 - v2 family (fresh boot): **1.27–1.49×** (v2 1080p 82.11→64.53 ms, v2_speed 1080p 41.27→27.77 ms,
   v2 720p 37.52→27.78 ms, v2_speed 720p 17.99→12.07 ms).
-- v1_mac 1.58×/1.35×; restore 1.89×/1.69×. Original research phase (longer uptime): v1 11.35→6.94 ms.
+- v1_mac 1.55×/1.36×; restore 1.79×/1.61× (current model-only table). Original research phase: v1 11.35→6.94 ms.
 - **Bit-identical output** vs baseline (sha256 matched); it changes scheduling/compilation, not math.
 - One-time per executable + model path + OS build + ANE target; cached under
   `~/Library/Caches/<bundle-id>/com.apple.e5rt.e5bundlecache/<osbuild>/`.
@@ -44,6 +44,10 @@ if #available(macOS 15.0, *) {
   7.28 ms → 6.94 ms with pixelbuffer I/O; peak memory footprint 156 → 94 MB in the research harness.
 - `fill` (RGB48→fp16) and `read` (fp16→RGB48 4K) run as NEON CPU kernels
   (`mpv/grainkyu_simd.h`); the async pipeline overlaps them with ANE prediction.
+- Filter kernels: `readback` uses FP32 scaling,
+  `FCVTNU` and saturating `UQXTN` (`read` 2.63 → 1.94 ms; F4 +4.9%, bit-identical);
+  luma saturates to 255 instead of wrapping `white→0`, fixing flash reuse
+  (26/26 bit-exact). See `filter-findings.md`.
 
 ## 4. Held-frame reuse (Rule V2 + same-buffer fast path)
 
@@ -59,6 +63,11 @@ if #available(macOS 15.0, *) {
 - In the real filter, reuse avoids inference on reused frames; with 95% reuse on held content the
   headless filter reaches >300 fps for v1_mac; on moving F4 0% is reused and reuse adds only
   ~0.6 ms/frame of detector cost (profile `luma`+`diff`).
+- Reuse/filter optimizations: early 8×8-tile exit on `D > T`, `memcmp` fast path,
+  D-only look-ahead, anchor release when `reuse=no` (`diff` hold 1.30 → 0.32 ms, F4 0.31 → 0.01 ms;
+  hold 308 → 425 fps; identical decisions). On reuse the output now copies `fields`, `pict_type`,
+  `nominal_fps` from the current input (metadata fix; `bad_meta` flash 31 → 0, frag6 49 → 0,
+  Bleach 113 → 0). Reuse remains approximate, not bit-exact; see `filter-findings.md`.
 
 ## 5. Cold-start fallback (production filter)
 
@@ -108,6 +117,11 @@ async keep up with no drops; async adds +7.6–11.1% CPU time/frame and +73–12
 gain. For 24 fps/battery, use the serial Tier-1 path. `powermetrics` requires root; CPU time,
 instructions, cycles, ANE component and RSS were used as proxies. Details: research report §0.6.
 
+Headless filter/V2 test: `v2_speed` fits a 1080p→4K 24 fps budget
+(31.32 ms untimed; timed p99 31.64 ms; `over_budget=0`; ~10 ms reserve) but measured much more
+expensive than V1 Fast (+7.11 W chip, +294 mJ/frame, +126%). It remains outside the filter; see
+`filter-findings.md`.
+
 ## 9. What did not help
 
 See `negative-results.md`: graph fusions (unshuffle+stem, Conv6×6, no pixel-shuffle), batch >1,
@@ -146,7 +160,7 @@ if #available(macOS 15.0, *) {
 
 - Семейство v2 (свежая перезагрузка): **1.27–1.49×** (v2 1080p 82.11→64.53 мс, v2_speed 1080p
   41.27→27.77 мс, v2 720p 37.52→27.78 мс, v2_speed 720p 17.99→12.07 мс).
-- v1_mac 1.58×/1.35×; restore 1.89×/1.69×. На этапе исходного исследования (дольше uptime):
+- v1_mac 1.55×/1.36×; restore 1.79×/1.61× (текущая model-only таблица). На этапе исходного исследования:
   v1 11.35→6.94 мс.
 - **Побитово идентичный выход** относительно baseline (sha256 совпал); меняются планирование и
   компиляция, а не математика.
@@ -163,6 +177,9 @@ if #available(macOS 15.0, *) {
   6.94 мс с pixelbuffer I/O; пиковое потребление памяти 156 → 94 МБ в исследовательском стенде.
 - `fill` (RGB48→fp16) и `read` (fp16→RGB48 4K) работают как NEON-ядра на CPU
   (`mpv/grainkyu_simd.h`); async-пайплайн перекрывает их предсказанием на ANE.
+- Ядра фильтра: `readback` использует FP32-масштаб, `FCVTNU` и
+  насыщающий `UQXTN` (`read` 2.63 → 1.94 мс; F4 +4.9%, побитово совпадает); luma насыщается до 255
+  вместо wrap `white→0`, исправляя reuse вспышек (26/26 побитово). См. `filter-findings.md`.
 
 ## 4. Reuse удержанных кадров (Rule V2 + same-buffer fast path)
 
@@ -178,6 +195,11 @@ if #available(macOS 15.0, *) {
 - В реальном фильтре reuse избегает инференса на переиспользуемых кадрах; при 95% reuse на статике
   headless-фильтр достигает >300 fps для v1_mac; на движущемся F4 reuse 0%, и reuse добавляет лишь
   ~0.6 мс/кадр стоимости детектора (профиль `luma`+`diff`).
+- Оптимизации reuse/фильтра: ранний выход из 8×8-плиток при `D > T`, `memcmp`,
+  D-only look-ahead, освобождение anchor при `reuse=no` (`diff` hold 1.30 → 0.32 мс, F4 0.31 → 0.01 мс;
+  hold 308 → 425 fps; решения совпадают). При reuse в выход копируются `fields`, `pict_type`,
+  `nominal_fps` текущего входа (metadata fix; `bad_meta` flash 31 → 0, frag6 49 → 0, Bleach 113 → 0).
+  Reuse остаётся приближённым, не побитово точным; см. `filter-findings.md`.
 
 ## 5. Cold-start fallback (production-фильтр)
 
@@ -229,6 +251,11 @@ async успевают без пропусков; async добавляет +7.6�
 энергетического выигрыша. Для 24 fps/батареи используйте последовательный Tier-1 путь.
 `powermetrics` требует root; в качестве прокси использовались CPU-время, инструкции, циклы,
 компонент ANE и RSS. Подробности: исследовательский отчёт §0.6.
+
+Headless-тест фильтра/V2: `v2_speed` укладывается в бюджет 1080p→4K 24 fps
+(31.32 мс untimed; timed p99 31.64 мс; `over_budget=0`; запас ~10 мс), но измеренно существенно
+дороже V1 Fast (+7.11 Вт chip, +294 мДж/кадр, +126%). В фильтр не включён; см.
+`filter-findings.md`.
 
 ## 9. Что не помогло
 

@@ -5,10 +5,10 @@
     "os": "macOS 27.2.1 (26B131)",
     "coremltools": "9.0",
     "power": "AC (battery 100%, charging)",
-    "date": "2026-12-28",
+    "date": "2026-12-29",
     "boot": "2026-12-28 23:32:26 MSK",
-    "benchmark_window": "2026-12-28 23:38:33 - 23:40:13 MSK",
-    "uptime_at_start": "~6 min after fresh reboot",
+    "benchmark_window": "2026-12-29 18:23-18:31 MSK",
+    "uptime_at_start": "~3 h",
     "load_average_at_start": [
       4.42,
       5.83,
@@ -21,19 +21,19 @@
     ],
     "thermal_warnings": "none recorded (pmset -g therm)",
     "shared_host": "GUI apps running (WindowServer/DSH renderer/Clash); no other benchmark process; lockrun serialized",
-    "fastprediction_cache": "~/Library/Caches/bench moved away before session; cold loads measured fresh",
-    "fresh_boot": true
+    "fastprediction_cache": "existing cache; the first optimized load per model/size may be warm or cold (recorded in benchmark.*_load_ms); 3 processes per config",
+    "fresh_boot": false
   },
   "method": {
     "model_only": "Swift harness (same source as tools/kyu-bench.swift; the research build is named bench): Core ML MLModel.prediction, preallocated fp16 input; 6 warmup + 20 timed iterations; per-frame median; medians of 3 separate processes for every model/size",
     "baseline": "computeUnits=cpuAndNeuralEngine, regular MLMultiArray I/O, no fastPrediction hints",
     "optimized": "computeUnits=cpuAndNeuralEngine + MLOptimizationHints.specializationStrategy=.fastPrediction + IOSurface/CVPixelBuffer-backed input/output MLMultiArrays + outputBackings",
-    "cold_and_warm": "cold = first fastPrediction load in a fresh bench cache (cache moved away before the session); warm = subsequent loads in the same session; baseline load is from the first baseline process",
+    "cold_and_warm": "first optimized load per model/size is recorded as cold_load_ms_fastpred (may be warm if the fastPrediction cache already existed); warm_load_ms is the median of the next two loads; baseline_load_ms is the first baseline load",
     "inputs": {
       "1920x1080": "benchmarks/inputs/frame_1080p_fp16.bin sha256 e48c9152cd68258d873cf797aeec19663933fb41c135cafef625aa0dee938efb",
       "1280x720": "benchmarks/inputs/frame_720p_fp16.bin sha256 d00597ea42413261adb7348317f17da5a39f0ee891de9097cf5ad4e5b5fb9afa"
     },
-    "note": "All numbers are model-only. Cold specialization is one-time per model path + executable + OS build + ANE target; warm loads are ~13-17 ms. Absolute timings vary with shared-host load/thermal state; baseline and optimized pairs were measured in the same session."
+    "note": "All numbers are model-only: preallocated fp16 I/O, no decode, RGB conversion, filter or display. Medians of 3 separate processes measured in one session; baseline and optimized pairs were measured together. Absolute timings vary with shared-host load/thermal state."
   },
   "models": {
     "grainkyu_v1_mac": {
@@ -81,44 +81,44 @@
       "output_sha256_fastpred_equals_baseline": null,
       "benchmark": {
         "1920x1080": {
-          "baseline_ms": 10.952,
+          "baseline_ms": 10.699,
           "baseline_runs_ms": [
-            10.949,
-            11.034,
-            10.952
+            10.637,
+            10.699,
+            10.875
           ],
-          "baseline_fps": 91.31,
-          "fastpred_ms": 6.949,
+          "baseline_fps": 93.47,
+          "fastpred_ms": 6.886,
           "fastpred_runs_ms": [
-            6.897,
-            6.968,
-            6.949
+            6.899,
+            6.882,
+            6.886
           ],
-          "fastpred_fps": 143.91,
-          "speedup": 1.576,
-          "cold_load_ms_fastpred": 15051.6,
-          "warm_load_ms": 14.09,
-          "baseline_load_ms": 184.3
+          "fastpred_fps": 145.22,
+          "speedup": 1.554,
+          "cold_load_ms_fastpred": 13.5,
+          "warm_load_ms": 13.49,
+          "baseline_load_ms": 192.9
         },
         "1280x720": {
-          "baseline_ms": 4.657,
+          "baseline_ms": 4.634,
           "baseline_runs_ms": [
-            4.656,
-            4.657,
-            4.675
+            4.618,
+            4.634,
+            4.693
           ],
-          "baseline_fps": 214.73,
-          "fastpred_ms": 3.443,
+          "baseline_fps": 215.8,
+          "fastpred_ms": 3.418,
           "fastpred_runs_ms": [
-            3.401,
-            3.443,
-            3.492
+            3.418,
+            3.412,
+            3.418
           ],
-          "fastpred_fps": 290.44,
-          "speedup": 1.353,
-          "cold_load_ms_fastpred": 1154.0,
-          "warm_load_ms": 14.44,
-          "baseline_load_ms": 145.5
+          "fastpred_fps": 292.59,
+          "speedup": 1.356,
+          "cold_load_ms_fastpred": 1116.6,
+          "warm_load_ms": 13.46,
+          "baseline_load_ms": 136.3
         }
       },
       "ane_plan": {
@@ -172,44 +172,44 @@
       "output_sha256_fastpred_equals_baseline": null,
       "benchmark": {
         "1920x1080": {
-          "baseline_ms": 1.803,
+          "baseline_ms": 1.709,
           "baseline_runs_ms": [
-            1.803,
-            1.783,
-            1.805
+            1.673,
+            1.836,
+            1.709
           ],
-          "baseline_fps": 554.63,
-          "fastpred_ms": 0.952,
+          "baseline_fps": 585.21,
+          "fastpred_ms": 0.953,
           "fastpred_runs_ms": [
-            0.964,
-            0.937,
-            0.952
+            0.948,
+            0.953,
+            0.965
           ],
-          "fastpred_fps": 1050.42,
-          "speedup": 1.894,
-          "cold_load_ms_fastpred": 219.3,
-          "warm_load_ms": 13.16,
-          "baseline_load_ms": 60.4
+          "fastpred_fps": 1049.59,
+          "speedup": 1.794,
+          "cold_load_ms_fastpred": 209.1,
+          "warm_load_ms": 12.34,
+          "baseline_load_ms": 62.6
         },
         "1280x720": {
-          "baseline_ms": 0.808,
+          "baseline_ms": 0.801,
           "baseline_runs_ms": [
-            0.808,
-            0.839,
-            0.806
+            0.815,
+            0.801,
+            0.798
           ],
-          "baseline_fps": 1237.62,
-          "fastpred_ms": 0.479,
+          "baseline_fps": 1248.86,
+          "fastpred_ms": 0.499,
           "fastpred_runs_ms": [
-            0.479,
-            0.469,
-            0.516
+            0.508,
+            0.488,
+            0.499
           ],
-          "fastpred_fps": 2087.68,
-          "speedup": 1.687,
-          "cold_load_ms_fastpred": 129.6,
-          "warm_load_ms": 13.54,
-          "baseline_load_ms": 72.2
+          "fastpred_fps": 2004.09,
+          "speedup": 1.605,
+          "cold_load_ms_fastpred": 116.1,
+          "warm_load_ms": 12.57,
+          "baseline_load_ms": 69.4
         }
       },
       "ane_plan": {
@@ -283,44 +283,44 @@
       },
       "benchmark": {
         "1920x1080": {
-          "baseline_ms": 82.112,
+          "baseline_ms": 82.027,
           "baseline_runs_ms": [
-            82.221,
-            81.827,
-            82.112
+            82.156,
+            82.027,
+            81.964
           ],
-          "baseline_fps": 12.18,
-          "fastpred_ms": 64.529,
+          "baseline_fps": 12.19,
+          "fastpred_ms": 64.539,
           "fastpred_runs_ms": [
-            64.526,
-            64.529,
-            64.703
+            64.539,
+            64.617,
+            64.501
           ],
-          "fastpred_fps": 15.5,
-          "speedup": 1.272,
-          "cold_load_ms_fastpred": 11210.1,
-          "warm_load_ms": 16.9,
-          "baseline_load_ms": 460.0
+          "fastpred_fps": 15.49,
+          "speedup": 1.271,
+          "cold_load_ms_fastpred": 11021.3,
+          "warm_load_ms": 16.23,
+          "baseline_load_ms": 443.6
         },
         "1280x720": {
-          "baseline_ms": 37.523,
+          "baseline_ms": 36.558,
           "baseline_runs_ms": [
-            37.478,
-            37.523,
-            37.585
+            36.501,
+            36.693,
+            36.558
           ],
-          "baseline_fps": 26.65,
-          "fastpred_ms": 27.779,
+          "baseline_fps": 27.35,
+          "fastpred_ms": 27.595,
           "fastpred_runs_ms": [
-            27.673,
-            27.779,
-            27.795
+            28.012,
+            27.595,
+            27.578
           ],
-          "fastpred_fps": 36.0,
-          "speedup": 1.351,
-          "cold_load_ms_fastpred": 13909.6,
-          "warm_load_ms": 16.54,
-          "baseline_load_ms": 407.2
+          "fastpred_fps": 36.24,
+          "speedup": 1.325,
+          "cold_load_ms_fastpred": 13977.1,
+          "warm_load_ms": 17.14,
+          "baseline_load_ms": 404.6
         }
       },
       "output_sha256_baseline": {
@@ -464,44 +464,44 @@
       },
       "benchmark": {
         "1920x1080": {
-          "baseline_ms": 41.271,
+          "baseline_ms": 41.558,
           "baseline_runs_ms": [
-            41.78,
-            41.271,
-            41.239
+            41.106,
+            41.558,
+            41.739
           ],
-          "baseline_fps": 24.23,
-          "fastpred_ms": 27.768,
+          "baseline_fps": 24.06,
+          "fastpred_ms": 27.76,
           "fastpred_runs_ms": [
-            27.807,
-            27.767,
-            27.768
+            27.76,
+            27.749,
+            27.882
           ],
-          "fastpred_fps": 36.01,
-          "speedup": 1.486,
-          "cold_load_ms_fastpred": 16365.0,
-          "warm_load_ms": 16.24,
-          "baseline_load_ms": 301.4
+          "fastpred_fps": 36.02,
+          "speedup": 1.497,
+          "cold_load_ms_fastpred": 16541.6,
+          "warm_load_ms": 15.8,
+          "baseline_load_ms": 325.2
         },
         "1280x720": {
-          "baseline_ms": 17.986,
+          "baseline_ms": 17.909,
           "baseline_runs_ms": [
-            17.774,
-            18.058,
-            17.986
+            17.909,
+            17.817,
+            18.737
           ],
-          "baseline_fps": 55.6,
-          "fastpred_ms": 12.073,
+          "baseline_fps": 55.84,
+          "fastpred_ms": 12.155,
           "fastpred_runs_ms": [
-            12.073,
-            12.107,
-            12.069
+            12.155,
+            12.085,
+            12.155
           ],
-          "fastpred_fps": 82.83,
-          "speedup": 1.49,
-          "cold_load_ms_fastpred": 3793.4,
-          "warm_load_ms": 15.51,
-          "baseline_load_ms": 316.3
+          "fastpred_fps": 82.27,
+          "speedup": 1.473,
+          "cold_load_ms_fastpred": 16.9,
+          "warm_load_ms": 15.58,
+          "baseline_load_ms": 309.7
         }
       },
       "output_sha256_baseline": {

@@ -1,0 +1,331 @@
+{
+  "host": "Apple M5 (Mac17,2), 16 GB, macOS 27.2.1",
+  "clip": "F4_480.mp4 (1080p, 480 frames)",
+  "tool": "tools/mpv_speed.py",
+  "reuse": "no",
+  "pipeline": "decode + RGB48 conversion + CoreML inference + readback; untimed, vo=null, hwdec=no; no display/file encoding",
+  "lib_sha256": "af008877683bbe1c382ae98b2a5832fa4513ccb76a1dd0d4fe021e465e85e84e",
+  "models": {
+    "upscale": "Grainkyu_v1_Mac 2x",
+    "both": "Grainkyu_Restore_v1_1x -> Grainkyu_v1_Mac 2x",
+    "restore": "Grainkyu_Restore_v1_1x"
+  },
+  "runs_per_mode": 3,
+  "warmup": true,
+  "summary": {
+    "upscale": {
+      "ms": 10.298125,
+      "fps": 97.31,
+      "total": 9.35,
+      "pred": 7.11,
+      "fill": 0.47,
+      "read": 1.76,
+      "alloc": 0.0,
+      "luma": 0.0,
+      "diff": 0.0,
+      "frames": 480,
+      "output": "3840x2160",
+      "reuse": "no"
+    },
+    "both": {
+      "ms": 11.321041666666668,
+      "fps": 88.52,
+      "total": 10.31,
+      "pred": 8.08,
+      "fill": 0.48,
+      "read": 1.76,
+      "alloc": 0.0,
+      "luma": 0.0,
+      "diff": 0.0,
+      "frames": 480,
+      "output": "3840x2160",
+      "reuse": "no"
+    },
+    "restore": {
+      "ms": 3.2795833333333335,
+      "fps": 305.56,
+      "total": 2.09,
+      "pred": 1.05,
+      "fill": 0.56,
+      "read": 0.48,
+      "alloc": 0.0,
+      "luma": 0.0,
+      "diff": 0.0,
+      "frames": 480,
+      "output": "1920x1080",
+      "reuse": "no"
+    }
+  },
+  "raw_runs": [
+    {
+      "mode": "upscale",
+      "wall_s": 4.9431,
+      "wall_fps": 97.31,
+      "first_pos_s": 0.104,
+      "frame_drop_count": null,
+      "done": {
+        "frames": 480,
+        "reused": 0,
+        "upscaled": 480,
+        "reuse_pct": 0.0,
+        "avg_inference_ms": 9.34
+      },
+      "warm": {
+        "size": "1920x1080",
+        "warm_ms": 20.5
+      },
+      "prof": {
+        "frames": 240,
+        "inf": 240,
+        "total": 9.34,
+        "alloc": 0.0,
+        "fill": 0.47,
+        "pred": 7.11,
+        "read": 1.76,
+        "luma": 0.0,
+        "diff": 0.0,
+        "backings": "accepted"
+      }
+    },
+    {
+      "mode": "both",
+      "wall_s": 5.4341,
+      "wall_fps": 88.52,
+      "first_pos_s": 0.124,
+      "frame_drop_count": null,
+      "done": {
+        "frames": 480,
+        "reused": 0,
+        "upscaled": 480,
+        "reuse_pct": 0.0,
+        "avg_inference_ms": 10.31
+      },
+      "warm": {
+        "size": "1920x1080",
+        "warm_ms": 26.9
+      },
+      "prof": {
+        "frames": 240,
+        "inf": 240,
+        "total": 10.34,
+        "alloc": 0.0,
+        "fill": 0.49,
+        "pred": 8.08,
+        "read": 1.76,
+        "luma": 0.0,
+        "diff": 0.0,
+        "backings": "accepted"
+      }
+    },
+    {
+      "mode": "restore",
+      "wall_s": 1.5621,
+      "wall_fps": 307.92,
+      "first_pos_s": 0.059,
+      "frame_drop_count": null,
+      "done": {
+        "frames": 480,
+        "reused": 0,
+        "upscaled": 480,
+        "reuse_pct": 0.0,
+        "avg_inference_ms": 2.07
+      },
+      "warm": {
+        "size": "1920x1080",
+        "warm_ms": 4.9
+      },
+      "prof": {
+        "frames": 240,
+        "inf": 240,
+        "total": 2.1,
+        "alloc": 0.0,
+        "fill": 0.57,
+        "pred": 1.05,
+        "read": 0.48,
+        "luma": 0.0,
+        "diff": 0.0,
+        "backings": "accepted"
+      }
+    },
+    {
+      "mode": "upscale",
+      "wall_s": 4.9401,
+      "wall_fps": 97.37,
+      "first_pos_s": 0.102,
+      "frame_drop_count": null,
+      "done": {
+        "frames": 480,
+        "reused": 0,
+        "upscaled": 480,
+        "reuse_pct": 0.0,
+        "avg_inference_ms": 9.33
+      },
+      "warm": {
+        "size": "1920x1080",
+        "warm_ms": 19.6
+      },
+      "prof": {
+        "frames": 240,
+        "inf": 240,
+        "total": 9.35,
+        "alloc": 0.0,
+        "fill": 0.48,
+        "pred": 7.11,
+        "read": 1.76,
+        "luma": 0.0,
+        "diff": 0.0,
+        "backings": "accepted"
+      }
+    },
+    {
+      "mode": "both",
+      "wall_s": 5.4325,
+      "wall_fps": 88.54,
+      "first_pos_s": 0.118,
+      "frame_drop_count": null,
+      "done": {
+        "frames": 480,
+        "reused": 0,
+        "upscaled": 480,
+        "reuse_pct": 0.0,
+        "avg_inference_ms": 10.3
+      },
+      "warm": {
+        "size": "1920x1080",
+        "warm_ms": 23.6
+      },
+      "prof": {
+        "frames": 240,
+        "inf": 240,
+        "total": 10.31,
+        "alloc": 0.0,
+        "fill": 0.47,
+        "pred": 8.08,
+        "read": 1.76,
+        "luma": 0.0,
+        "diff": 0.0,
+        "backings": "accepted"
+      }
+    },
+    {
+      "mode": "restore",
+      "wall_s": 1.5742,
+      "wall_fps": 305.56,
+      "first_pos_s": 0.058,
+      "frame_drop_count": null,
+      "done": {
+        "frames": 480,
+        "reused": 0,
+        "upscaled": 480,
+        "reuse_pct": 0.0,
+        "avg_inference_ms": 2.07
+      },
+      "warm": {
+        "size": "1920x1080",
+        "warm_ms": 4.8
+      },
+      "prof": {
+        "frames": 240,
+        "inf": 240,
+        "total": 2.06,
+        "alloc": 0.0,
+        "fill": 0.54,
+        "pred": 1.04,
+        "read": 0.47,
+        "luma": 0.0,
+        "diff": 0.0,
+        "backings": "accepted"
+      }
+    },
+    {
+      "mode": "upscale",
+      "wall_s": 4.9433,
+      "wall_fps": 97.3,
+      "first_pos_s": 0.102,
+      "frame_drop_count": null,
+      "done": {
+        "frames": 480,
+        "reused": 0,
+        "upscaled": 480,
+        "reuse_pct": 0.0,
+        "avg_inference_ms": 9.34
+      },
+      "warm": {
+        "size": "1920x1080",
+        "warm_ms": 19.9
+      },
+      "prof": {
+        "frames": 240,
+        "inf": 240,
+        "total": 9.36,
+        "alloc": 0.0,
+        "fill": 0.47,
+        "pred": 7.11,
+        "read": 1.77,
+        "luma": 0.0,
+        "diff": 0.0,
+        "backings": "accepted"
+      }
+    },
+    {
+      "mode": "both",
+      "wall_s": 5.4413,
+      "wall_fps": 88.4,
+      "first_pos_s": 0.007,
+      "frame_drop_count": null,
+      "done": {
+        "frames": 480,
+        "reused": 0,
+        "upscaled": 480,
+        "reuse_pct": 0.0,
+        "avg_inference_ms": 10.3
+      },
+      "warm": {
+        "size": "1920x1080",
+        "warm_ms": 24.9
+      },
+      "prof": {
+        "frames": 240,
+        "inf": 240,
+        "total": 10.31,
+        "alloc": 0.0,
+        "fill": 0.48,
+        "pred": 8.07,
+        "read": 1.76,
+        "luma": 0.0,
+        "diff": 0.0,
+        "backings": "accepted"
+      }
+    },
+    {
+      "mode": "restore",
+      "wall_s": 1.5746,
+      "wall_fps": 305.47,
+      "first_pos_s": 0.058,
+      "frame_drop_count": null,
+      "done": {
+        "frames": 480,
+        "reused": 0,
+        "upscaled": 480,
+        "reuse_pct": 0.0,
+        "avg_inference_ms": 2.08
+      },
+      "warm": {
+        "size": "1920x1080",
+        "warm_ms": 5.0
+      },
+      "prof": {
+        "frames": 240,
+        "inf": 240,
+        "total": 2.09,
+        "alloc": 0.0,
+        "fill": 0.56,
+        "pred": 1.05,
+        "read": 0.48,
+        "luma": 0.0,
+        "diff": 0.0,
+        "backings": "accepted"
+      }
+    }
+  ]
+}

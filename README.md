@@ -18,37 +18,60 @@ real-time mpv filter (v1/restore), an experimental async pipeline, and reproduci
 - Code license: MIT (see `LICENSE`); mpv filter sources under `mpv/` are LGPL-2.1-or-later.
   See `THIRD_PARTY_NOTICES.md`.
 
-## Results at a glance (model-only, 1080p and 720p inputs)
+## Results at a glance
+
+### Filter pipeline (1080p→4K, headless, reuse=off)
+
+`tools/mpv_speed.py`, 480 frames of F4 at 1080p, `vo=null`, `hwdec=no`, untimed; 3 runs per mode,
+medians. This is the full mpv filter path: decode → RGB48 conversion → Core ML inference →
+readback; no display output and no file encoding. `reuse=no` in all rows. Filter-supported models
+only (the V2 family is not wired into the filter and is measured in the model-only table below).
+Raw runs and hashes: [`benchmarks/filter_pipeline.json`](benchmarks/filter_pipeline.json); method
+and experiments: [`docs/filter-findings.md`](docs/filter-findings.md).
+
+| Mode | Models | Output | ms/frame | FPS | total, ms | pred, ms | fill, ms | read, ms |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| `upscale` | Grainkyu_v1_Mac | 3840×2160 | **10.30** | **97.3** | 9.35 | 7.11 | 0.47 | 1.76 |
+| `both` | Restore_v1 + Grainkyu_v1_Mac | 3840×2160 | **11.32** | **88.5** | 10.31 | 8.08 | 0.48 | 1.76 |
+| `restore` | Grainkyu_Restore_v1_1x | 1920×1080 | **3.28** | **305.6** | 2.09 | 1.05 | 0.56 | 0.48 |
+
+`ms/frame` is wall time per input frame (decode and conversion included); `total`/`pred`/`fill`/
+`read` are per inference from the filter profile. These are headless timings, not an energy or
+display measurement.
+
+### Model only (no decode, conversion or filter; 1080p and 720p inputs)
 
 Core ML MLProgram FP16, `computeUnits = .cpuAndNeuralEngine`, warm specialization cache.
 **Baseline** = regular `MLMultiArray` I/O without hints; **Optimized** = `fastPrediction` +
 IOSurface/CVPixelBuffer-backed input/output + `outputBackings`. 6 warmup + 20 timed iterations;
-all values are medians of 3 separate processes after a fresh reboot. Full data:
-`benchmarks/results.json`, methodology: `docs/benchmarks.md`.
+medians of 3 separate processes measured in the same session. This table measures only model
+inference on preallocated fp16 tensors — no decoding, RGB conversion, filter or display; it is
+independent of the filter table above. Full data: `benchmarks/results.json`, methodology:
+`docs/benchmarks.md`.
 
 | Model | Input → output | Baseline | Optimized | Speedup | FPS | ANE ops |
 |---|---|---:|---:|---:|---:|---:|
-| **Grainkyu_v1_Mac** | 1080p → 4K | 10.95 ms | **6.95 ms** | **1.58×** | 143.9 | 16/16 |
-| | 720p → 1440p | 4.66 ms | **3.44 ms** | **1.35×** | 290.4 | |
-| **Grainkyu_Restore_v1_1x** | 1080p → 1080p | 1.80 ms | **0.95 ms** | **1.89×** | 1050 | 8/8 |
-| | 720p → 720p | 0.81 ms | **0.48 ms** | **1.69×** | 2088 | |
-| **Grainkyu_v2** | 1080p → 4K | 82.11 ms | **64.53 ms** | **1.27×** | 15.5 | 78/78 |
-| | 720p → 1440p | 37.52 ms | **27.78 ms** | **1.35×** | 36.0 | |
+| **Grainkyu_v1_Mac** | 1080p → 4K | 10.70 ms | **6.89 ms** | **1.55×** | 145.2 | 16/16 |
+| | 720p → 1440p | 4.63 ms | **3.42 ms** | **1.36×** | 292.6 | |
+| **Grainkyu_Restore_v1_1x** | 1080p → 1080p | 1.71 ms | **0.95 ms** | **1.79×** | 1050 | 8/8 |
+| | 720p → 720p | 0.80 ms | **0.50 ms** | **1.61×** | 2004 | |
+| **Grainkyu_v2** | 1080p → 4K | 82.03 ms | **64.54 ms** | **1.27×** | 15.5 | 78/78 |
+| | 720p → 1440p | 36.56 ms | **27.60 ms** | **1.33×** | 36.2 | |
 | **Grainkyu_v2_soft** | same arch as v2 | — | **= v2** | — | — | 78/78 |
-| **Grainkyu_v2_speed** | 1080p → 4K | 41.27 ms | **27.77 ms** | **1.49×** | **36.0** | 51/51 |
-| | 720p → 1440p | 17.99 ms | **12.07 ms** | **1.49×** | **82.8** | |
+| **Grainkyu_v2_speed** | 1080p → 4K | 41.56 ms | **27.76 ms** | **1.50×** | **36.0** | 51/51 |
+| | 720p → 1440p | 17.91 ms | **12.16 ms** | **1.47×** | **82.3** | |
 
-*All values are medians of 3 separate processes, measured after a fresh reboot (benchmark window
-23:38–23:40 MSK, cache cleared beforehand). Baseline and optimized pairs were measured in the same
-session; see `docs/benchmarks.md` for the shared-host details.*
+*All values are medians of 3 separate processes measured in the same session; baseline and
+optimized pairs were measured together. Model-only timings are independent of the filter changes;
+see `docs/benchmarks.md` for shared-host details and load times.*
 
 Interpretation:
 
 - `fastPrediction` + IOSurface I/O is the single biggest runtime win across the model family
-  (1.27–1.89×) and is **bit-identical** to the baseline output.
+  (1.27–1.79×) and is **bit-identical** to the baseline output.
 - **24 fps at 1080p→4K** needs ≤41.7 ms/frame model-only: `v2_speed` optimized reaches 36.0 fps
-  (27.77 ms, comfortable headroom; baseline 41.27 ms is borderline), while `v2` (64.53 ms, 15.5 fps)
-  does not. At 720p both fit: `v2` 36.0 fps (27.78 ms), `v2_speed` 82.8 fps (12.07 ms). Real playback
+  (27.76 ms, comfortable headroom; baseline 41.56 ms is borderline), while `v2` (64.54 ms, 15.5 fps)
+  does not. At 720p both fit: `v2` 36.2 fps (27.60 ms), `v2_speed` 82.3 fps (12.16 ms). Real playback
   adds decode/convert/VO overhead (see `docs/benchmarks.md`).
 - Every model runs **100% of its operations ANE-preferred** (MLComputePlan, no fallbacks).
 - `Grainkyu_v2_soft` has the same architecture, params (970,672), MACs and op count as `v2`; speed
@@ -93,7 +116,9 @@ python tools/lockrun.py tools/kyu-bench \
 
 Build/usage details for the mpv filter (real-time video with reuse): [`docs/mpv-integration.md`](docs/mpv-integration.md).
 The filter lives under `mpv/`; v2-family models are supported by conversion/benchmarking here, while the
-included mpv filter is the production v1/restore video path (v2 is not a 24 fps 1080p model).
+included mpv filter is the production v1/restore video path. `v2`/`v2_soft` are far below 24 fps;
+`v2_speed` fits a headless 1080p→4K 24 fps budget on M5 (31.3 ms, ~10 ms reserve) but costs much
+more energy than V1 Fast and is not wired into the filter — see `docs/filter-findings.md`.
 
 ## Repository layout
 
@@ -116,8 +141,10 @@ mpv/mpv-grainkyu-coreml-filter.patch  full mpv 0.42 patch (LGPL-2.1+)
 
 benchmarks/results.json      machine-readable benchmark results
 benchmarks/parity.json       Core ML vs ORT parity checks
+benchmarks/filter_pipeline.json  filter pipeline benchmark (1080p, reuse=off)
 benchmarks/raw/              raw bench JSONs/logs (gitignored; reproducible)
 docs/                        optimizations, benchmarks, cache, negative results, mpv docs
+                              (filter findings, benchmark and experiments: docs/filter-findings.md)
 ```
 
 ## What is optimized (summary)
@@ -125,13 +152,18 @@ docs/                        optimizations, benchmarks, cache, negative results,
 1. **ANE placement** — explicit MIL graphs, `MLComputeUnits.cpuAndNeuralEngine`; 8/8, 16/16, 78/78,
    78/78 and 51/51 ops ANE-preferred for restore, v1, v2, v2_soft and v2_speed.
 2. **`fastPrediction`** (`MLOptimizationHints.specializationStrategy = .fastPrediction`, macOS 15+) —
-   per-device/OS specialization; 1.27–1.89× model speedup, bit-identical output.
+   per-device/OS specialization; 1.27–1.79× model speedup, bit-identical output.
 3. **IOSurface / CVPixelBuffer-backed `MLMultiArray` + `outputBackings`** — low-copy ANE I/O;
-   raw V1 11.35 → 6.94 ms, peak memory footprint 156 → 94 MB; 7.28 → 6.94 ms from I/O alone.
+   V1 10.70 → 6.89 ms in the current model-only table (1.55×); peak memory footprint 156 → 94 MB
+   and 7.28 → 6.94 ms from I/O alone in the research harness.
 4. **Held-frame reuse** — Rule V2 with 2-frame look-ahead, luma 8×8-tile diff + 4×4 fade, max-run,
    same-buffer fast path (Rule V2 design from AnimeJaNai, same-buffer approach from Aroha;
    C/NEON implementation here); ~95% reuse on held clips, 19% on mixed, 0% on moving F4; NEON
-   detector 0.56–1.60 ms/frame.
+   detector is sub-millisecond (luma + diff; see `docs/filter-findings.md`). The filter also
+   includes reuse optimizations, NEON `readback`,
+   `luma` saturation fix (flash output bit-exact) and reuse `metadata` fix (`pict_type`, `fields`,
+   `nominal_fps` from current input); current filter timings are in the table above. See
+   `docs/filter-findings.md`.
 5. **Cold-start fallback** — regular model serves first frame immediately; background
    `fastPrediction` specialization starts after warmup and atomically swaps; first-pos 0.36 s vs
    15.3 s blocking; cache behavior documented in `docs/cache-and-warmup.md`.
@@ -158,13 +190,20 @@ id and model path does **not** reuse it. Therefore:
 
 ## Limitations
 
-- Benchmarks are **model-only** (preallocated fp16 I/O; no decode, RGB conversion, display or encode)
-  and measured on a shared M5 host; absolute numbers vary ±5–10% with load/thermal state.
+- The **model-only** table uses preallocated fp16 tensors (no decode, RGB conversion, filter or
+  display); the **filter pipeline** table includes decode, RGB48 conversion and readback but no
+  display or file encoding. Both are measured on a shared M5 host; absolute numbers vary ±5–10%
+  with load/thermal state, and filter numbers are headless (`vo=null`), not energy or display
+  measurements.
 - `v2_soft` speed is inherited from `v2` by identical architecture; parity/conversion verified.
 - The async pipeline prototype was evaluated in the research harness; it is not part of the
   production mpv filter. `restore` gains little from it.
 - `fastPrediction` requires macOS 15+; the C/C++ tools require Xcode/Command Line Tools; converter
   uses `xcrun coremlcompiler` when full Xcode is available.
+- Frame reuse is **approximate**: Rule V2 changes RGB on some repeats and is not bit-exact; the
+  metadata fix only corrects frame metadata (`fields`/`pict_type`/`nominal_fps`). For bit-exact
+  output use full inference. Filter experiments (exact, RGB guard, regional, Aroha B/Y, packed,
+  V2 Speed energy) are summarised in `docs/filter-findings.md`.
 
 ## License and credits
 
@@ -199,38 +238,61 @@ mpv-фильтр (v1/restore), экспериментальный async-пайп
 - Лицензия кода: MIT (см. `LICENSE`); исходники mpv-фильтра в `mpv/` — LGPL-2.1-or-later.
   См. `THIRD_PARTY_NOTICES.md`.
 
-## Результаты кратко (только модель, вход 1080p и 720p)
+## Результаты кратко
+
+### Фильтр (1080p→4K, headless, reuse=off)
+
+`tools/mpv_speed.py`, 480 кадров F4 в 1080p, `vo=null`, `hwdec=no`, untimed; по 3 прогона на
+режим, медианы. Это полный путь mpv-фильтра: декодирование → конвертация в RGB48 → инференс
+Core ML → readback; без вывода на экран и без кодирования результата в файл. Во всех строках
+`reuse=no`. Только модели, подключённые к фильтру (семейство V2 в фильтр не входит и измеряется
+в таблице model-only ниже). Сырые прогоны и хеши:
+[`benchmarks/filter_pipeline.json`](benchmarks/filter_pipeline.json); методика и эксперименты:
+[`docs/filter-findings.md`](docs/filter-findings.md).
+
+| Режим | Модели | Выход | мс/кадр | FPS | total, мс | pred, мс | fill, мс | read, мс |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| `upscale` | Grainkyu_v1_Mac | 3840×2160 | **10.30** | **97.3** | 9.35 | 7.11 | 0.47 | 1.76 |
+| `both` | Restore_v1 + Grainkyu_v1_Mac | 3840×2160 | **11.32** | **88.5** | 10.31 | 8.08 | 0.48 | 1.76 |
+| `restore` | Grainkyu_Restore_v1_1x | 1920×1080 | **3.28** | **305.6** | 2.09 | 1.05 | 0.56 | 0.48 |
+
+`мс/кадр` — wall-время на входной кадр (включая декодирование и конвертацию); `total`/`pred`/
+`fill`/`read` — на один инференс из профиля фильтра. Это headless-тайминги, не энергия и не
+вывод на дисплей.
+
+### Только модель (без декодирования, конвертации и фильтра; 1080p и 720p)
 
 Core ML MLProgram FP16, `computeUnits = .cpuAndNeuralEngine`, тёплый кэш специализации.
 **Baseline** — обычные `MLMultiArray` без подсказок; **Optimized** — `fastPrediction` +
 IOSurface/CVPixelBuffer-backed вход/выход + `outputBackings`. 6 прогревочных + 20 замеряемых
-итераций; все значения — медианы 3 отдельных процессов после свежей перезагрузки.
-Полные данные: `benchmarks/results.json`, методика: `docs/benchmarks.md`.
+итераций; медианы 3 отдельных процессов, измеренных в одной сессии. Таблица измеряет только
+инференс модели на заранее выделенных fp16-тензорах — без декодирования, RGB-конвертации,
+фильтра и вывода; от таблицы фильтра выше она не зависит. Полные данные:
+`benchmarks/results.json`, методика: `docs/benchmarks.md`.
 
 | Модель | Вход → выход | Baseline | Optimized | Ускорение | FPS | ANE ops |
 |---|---|---:|---:|---:|---:|---:|
-| **Grainkyu_v1_Mac** | 1080p → 4K | 10.95 ms | **6.95 ms** | **1.58×** | 143.9 | 16/16 |
-| | 720p → 1440p | 4.66 ms | **3.44 ms** | **1.35×** | 290.4 | |
-| **Grainkyu_Restore_v1_1x** | 1080p → 1080p | 1.80 ms | **0.95 ms** | **1.89×** | 1050 | 8/8 |
-| | 720p → 720p | 0.81 ms | **0.48 ms** | **1.69×** | 2088 | |
-| **Grainkyu_v2** | 1080p → 4K | 82.11 ms | **64.53 ms** | **1.27×** | 15.5 | 78/78 |
-| | 720p → 1440p | 37.52 ms | **27.78 ms** | **1.35×** | 36.0 | |
-| **Grainkyu_v2_soft** | та же архитектура, что v2 | — | **= v2** | — | — | 78/78 |
-| **Grainkyu_v2_speed** | 1080p → 4K | 41.27 ms | **27.77 ms** | **1.49×** | **36.0** | 51/51 |
-| | 720p → 1440p | 17.99 ms | **12.07 ms** | **1.49×** | **82.8** | |
+| **Grainkyu_v1_Mac** | 1080p → 4K | 10.70 ms | **6.89 ms** | **1.55×** | 145.2 | 16/16 |
+| | 720p → 1440p | 4.63 ms | **3.42 ms** | **1.36×** | 292.6 | |
+| **Grainkyu_Restore_v1_1x** | 1080p → 1080p | 1.71 ms | **0.95 ms** | **1.79×** | 1050 | 8/8 |
+| | 720p → 720p | 0.80 ms | **0.50 ms** | **1.61×** | 2004 | |
+| **Grainkyu_v2** | 1080p → 4K | 82.03 ms | **64.54 ms** | **1.27×** | 15.5 | 78/78 |
+| | 720p → 1440p | 36.56 ms | **27.60 ms** | **1.33×** | 36.2 | |
+| **Grainkyu_v2_soft** | как v2 | — | **= v2** | — | — | 78/78 |
+| **Grainkyu_v2_speed** | 1080p → 4K | 41.56 ms | **27.76 ms** | **1.50×** | **36.0** | 51/51 |
+| | 720p → 1440p | 17.91 ms | **12.16 ms** | **1.47×** | **82.3** | |
 
-*Все значения — медианы 3 отдельных процессов после свежей перезагрузки (окно замеров
-23:38–23:40 MSK, кэш предварительно очищен). Пары baseline/optimized измерялись в одной сессии;
-подробности о нагруженном хосте — в `docs/benchmarks.md`.*
-
+*Все значения — медианы 3 отдельных процессов, измеренных в одной сессии; пары
+baseline/optimized измерялись вместе. Model-only тайминги не зависят от исправлений фильтра.
+Подробности о нагруженном хосте и времени загрузки — в `docs/benchmarks.md`.*
 Интерпретация:
 
 - `fastPrediction` + IOSurface I/O — самый большой выигрыш на уровне моделей во всём семействе
-  (1.27–1.89×), при этом выход **побитово идентичен** baseline.
+  (1.27–1.79×), при этом выход **побитово идентичен** baseline.
 - Для **24 fps при 1080p→4K** нужно ≤41.7 мс/кадр только на модель: оптимизированный `v2_speed`
-  выдаёт 36.0 fps (27.77 мс, с запасом; baseline 41.27 мс — на грани), а `v2` (64.53 мс, 15.5 fps)
-  не укладывается. На 720p укладываются обе: `v2` 36.0 fps (27.78 мс), `v2_speed` 82.8 fps
-  (12.07 мс). В реальном воспроизведении добавляются декодирование, конвертация и вывод (см.
+  выдаёт 36.0 fps (27.76 мс, с запасом; baseline 41.56 мс — на грани), а `v2` (64.54 мс, 15.5 fps)
+  не укладывается. На 720p укладываются обе: `v2` 36.2 fps (27.60 мс), `v2_speed` 82.3 fps
+  (12.16 мс). В реальном воспроизведении добавляются декодирование, конвертация и вывод (см.
   `docs/benchmarks.md`).
 - Все модели выполняют **100% операций с предпочтением ANE** (MLComputePlan, без fallback).
 - У `Grainkyu_v2_soft` та же архитектура, число параметров (970 672), MACs и число операций, что
@@ -276,7 +338,9 @@ python tools/lockrun.py tools/kyu-bench \
 Сборка и использование mpv-фильтра (видео в реальном времени с reuse):
 [`docs/mpv-integration.md`](docs/mpv-integration.md). Фильтр находится в `mpv/`; модели семейства
 v2 поддерживаются здесь на уровне конвертации и бенчмарков, а включённый в репозиторий mpv-фильтр —
-это production-путь для v1/restore (v2 не является моделью для 24 fps при 1080p).
+это production-путь для v1/restore. `v2`/`v2_soft` сильно медленнее 24 fps; `v2_speed` в headless
+1080p→4K укладывается в бюджет 24 fps на M5 (31.3 мс, запас ~10 мс), но существенно дороже по
+энергии, чем V1 Fast, и в фильтр не включён — см. `docs/filter-findings.md`.
 
 ## Структура репозитория
 
@@ -299,8 +363,10 @@ mpv/mpv-grainkyu-coreml-filter.patch  полный патч для mpv 0.42 (LGP
 
 benchmarks/results.json      результаты бенчмарков в машинном формате
 benchmarks/parity.json       проверки parity Core ML vs ORT
+benchmarks/filter_pipeline.json  бенчмарк фильтра (1080p, reuse=off)
 benchmarks/raw/              сырые JSON/логи бенчмарков (gitignored; воспроизводимы)
 docs/                        оптимизации, бенчмарки, кэш, отрицательные результаты, mpv
+                              (находки, бенчмарк и эксперименты фильтра — docs/filter-findings.md)
 ```
 
 ## Что оптимизировано (кратко)
@@ -308,14 +374,18 @@ docs/                        оптимизации, бенчмарки, кэш,
 1. **Размещение на ANE** — явные MIL-графы, `MLComputeUnits.cpuAndNeuralEngine`; 8/8, 16/16,
    78/78, 78/78 и 51/51 операций с предпочтением ANE для restore, v1, v2, v2_soft и v2_speed.
 2. **`fastPrediction`** (`MLOptimizationHints.specializationStrategy = .fastPrediction`, macOS 15+) —
-   специализация под устройство/ОС; ускорение моделей 1.27–1.89×, побитово идентичный выход.
+   специализация под устройство/ОС; ускорение моделей 1.27–1.79×, побитово идентичный выход.
 3. **IOSurface / CVPixelBuffer-backed `MLMultiArray` + `outputBackings`** — мало-копийный I/O для
-   ANE; для v1: 11.35 → 6.94 мс, пиковое потребление памяти 156 → 94 МБ; 7.28 → 6.94 мс только за
-   счёт I/O.
+   ANE; для v1: 10.70 → 6.89 мс в текущей model-only таблице (1.55×); пиковое потребление памяти
+   156 → 94 МБ и 7.28 → 6.94 мс только за счёт I/O — в исследовательском стенде.
 4. **Reuse удержанных кадров** — Rule V2 с look-ahead 2 кадра, luma 8×8-tile diff + 4×4 fade,
    max-run и same-buffer fast path (идея Rule V2 — из AnimeJaNai, подход same-buffer — из Aroha;
    реализация на C/NEON здесь); ~95% reuse на статичных клипах, 19% на mixed, 0% на движущемся F4;
-   NEON-детектор 0.56–1.60 мс/кадр.
+   NEON-детектор — доли миллисекунды (luma + diff; см. `docs/filter-findings.md`). В фильтр также
+   входят оптимизации reuse, NEON `readback`,
+   исправление `luma` (flash побитово совпадает) и metadata fix при reuse (`pict_type`, `fields`,
+   `nominal_fps` из текущего входа); актуальные тайминги фильтра — в таблице выше. См.
+   `docs/filter-findings.md`.
 5. **Cold-start fallback** — обычная модель обслуживает первый кадр сразу; фоновая
    `fastPrediction`-специализация запускается после прогрева и атомарно подменяет модель; cold
    first-pos 0.36 с против 15.3 с при блокирующей загрузке; поведение кэша — в
@@ -346,14 +416,20 @@ bundle id и тем же путём к модели **не** переиспол�
 
 ## Ограничения
 
-- Бенчмарки — **только модель** (заранее выделенные fp16 I/O; без декодирования, RGB-конвертации,
-  вывода на экран и кодирования) и на общем M5; абсолютные числа плавают на ±5–10% в зависимости
-  от нагрузки и теплового состояния.
+- Таблица **model-only** использует заранее выделенные fp16-тензоры (без декодирования,
+  RGB-конвертации, фильтра и вывода); таблица **фильтра** включает декодирование, конвертацию в
+  RGB48 и readback, но без вывода на экран и кодирования в файл. Обе измерены на общем M5;
+  абсолютные числа плавают на ±5–10% от нагрузки/тепла, а тайминги фильтра — headless
+  (`vo=null`), не энергия и не вывод на дисплей.
 - Скорость `v2_soft` унаследована от `v2` по идентичной архитектуре; parity/конвертация проверены.
 - Прототип async-пайплайна оценивался в исследовательском стенде; в production mpv-фильтр он не
   входит. `restore` от него почти не выигрывает.
 - `fastPrediction` требует macOS 15+; C/C++-инструментам нужны Xcode/Command Line Tools; конвертер
   использует `xcrun coremlcompiler`, когда доступен полный Xcode.
+- Reuse — **приближённый**: Rule V2 меняет RGB на части повторов и не является побитово точным;
+  metadata fix исправляет только метаданные кадра (`fields`/`pict_type`/`nominal_fps`). Для
+  побитовой точности нужен полный расчёт. Эксперименты фильтра (exact, RGB-guard, регионы,
+  Aroha B/Y, packed, энергия V2 Speed) — в `docs/filter-findings.md`.
 
 ## Лицензия и благодарности
 
